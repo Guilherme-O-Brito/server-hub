@@ -24,7 +24,7 @@ class SendMinecraftServerCommandAction {
             );
         }
 
-        $minecraft_rcon_host = $server->getServiceName();
+        $minecraft_rcon_host = "{$server->getServiceName()}.games.svc.cluster.local";
         
         $response = $this->minecraftRconService->execute($minecraft_rcon_host, $command);
         
