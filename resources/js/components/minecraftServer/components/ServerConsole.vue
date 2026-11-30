@@ -10,7 +10,7 @@
         </header>
 
         <div class="bg-gray-900 p-5 font-mono text-sm text-gray-200">
-            <div class="h-80 overflow-y-auto rounded-xl border border-gray-700 bg-gray-900 p-4" aria-live="polite" aria-label="Respostas dos comandos">
+            <div ref="consoleOutput" class="h-80 overflow-y-auto rounded-xl border border-gray-700 bg-gray-900 p-4" aria-live="polite" aria-label="Respostas dos comandos">
                 <div v-if="commandResults.length" class="space-y-4">
                     <div v-for="(result, index) in commandResults" :key="index" class="whitespace-pre-wrap break-words">
                         <p class="text-green-400">&gt; {{ result.command }}</p>
@@ -60,7 +60,7 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import { sendMinecraftServerCommand } from '../services/minecraftServerService';
 
 const props = defineProps({
@@ -77,7 +77,16 @@ const props = defineProps({
 const command = ref('');
 const commandResults = ref([]);
 const isSending = ref(false);
+const consoleOutput = ref(null);
 const isRunning = computed(() => props.status === 'running');
+
+const scrollConsoleToBottom = async () => {
+    await nextTick();
+
+    if (consoleOutput.value) {
+        consoleOutput.value.scrollTop = consoleOutput.value.scrollHeight;
+    }
+};
 
 const consoleMessage = computed(() => (
     props.status === 'running'
@@ -139,6 +148,7 @@ const submitCommand = async () => {
             response: response.data?.response ?? 'Comando enviado sem resposta.',
             isError: false,
         });
+        await scrollConsoleToBottom();
         command.value = '';
     } catch (error) {
         commandResults.value.push({
@@ -146,6 +156,7 @@ const submitCommand = async () => {
             response: getErrorMessage(error),
             isError: true,
         });
+        await scrollConsoleToBottom();
     } finally {
         isSending.value = false;
     }
