@@ -111,6 +111,14 @@ export const stopMinecraftServer = (serverId) => axios.post(
     ),
 );
 
+export const sendMinecraftServerCommand = (serverId, command) => axios.post(
+    route(
+        'command.minecraftServer.console',
+        { minecraftServer: serverId },
+    ),
+    { command },
+);
+
 export const fetchWhitelist = async (serverId) => {
     const response = await axios.get(
         route(

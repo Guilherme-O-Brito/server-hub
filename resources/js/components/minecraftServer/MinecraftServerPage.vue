@@ -113,7 +113,7 @@
                 :hostname="server.executionSlot.hostname ?? ''"
             />
 
-            <ServerConsole class="mt-8" :status="server.status" />
+            <ServerConsole class="mt-8" :server-id="serverId" :status="server.status" />
         </template>
     </main>
 
