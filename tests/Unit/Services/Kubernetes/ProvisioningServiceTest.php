@@ -2,7 +2,8 @@
 
 namespace Tests\Unit\Services\Kubernetes;
 
-use App\MinecraftServerStatus;
+use App\enums\MinecraftServerStatus;
+use App\enums\ExecutionSlotStatus;
 use App\Models\ExecutionSlot;
 use App\Models\MinecraftServer;
 use App\Models\User;
@@ -40,6 +41,7 @@ class ProvisioningServiceTest extends TestCase
         $configMapManifest = ['kind' => 'ConfigMap'];
         $pvcManifest = ['kind' => 'PersistentVolumeClaim'];
         $deploymentManifest = ['kind' => 'Deployment'];
+        $serviceManifest = ['kind' => 'Service'];
 
         $builder->expects($this->once())
             ->method('server_env')
@@ -56,6 +58,11 @@ class ProvisioningServiceTest extends TestCase
             ->with($minecraftServer)
             ->willReturn($deploymentManifest);
 
+        $builder->expects($this->once())
+            ->method('service')
+            ->with($minecraftServer)
+            ->willReturn($serviceManifest);
+
         $client->expects($this->once())
             ->method('createConfigMap')
             ->with($configMapManifest)
@@ -69,6 +76,11 @@ class ProvisioningServiceTest extends TestCase
         $client->expects($this->once())
             ->method('createDeployment')
             ->with($deploymentManifest)
+            ->willReturn([]);
+
+        $client->expects($this->once())
+            ->method('createService')
+            ->with($serviceManifest)
             ->willReturn([]);
 
         $service = new ProvisioningService($builder, $slotBuilder, $client);
@@ -107,6 +119,10 @@ class ProvisioningServiceTest extends TestCase
         $client->expects($this->once())
             ->method('deleteConfigMap')
             ->with("minecraft-env-{$minecraftServer->id}");
+
+        $client->expects($this->once())
+            ->method('deleteService')
+            ->with("minecraft-{$minecraftServer->id}-console-service");
 
         $service = new ProvisioningService($builder, $slotBuilder, $client);
 
@@ -240,7 +256,7 @@ class ProvisioningServiceTest extends TestCase
             'slot_number' => 1,
             'external_port' => 30000,
             'service_name' => 'server-service-1',
-            'status' => ExecutionSlot::STATUS_PROVISIONING,
+            'status' => ExecutionSlotStatus::Provisioning,
         ]);
 
         $minecraftBuilder = $this->createMock(MinecraftManifestBuilder::class);
@@ -265,7 +281,7 @@ class ProvisioningServiceTest extends TestCase
 
         $executionSlot->refresh();
 
-        $this->assertSame(ExecutionSlot::STATUS_PROVISIONING, $executionSlot->status);
+        $this->assertSame(ExecutionSlotStatus::Provisioning, $executionSlot->status);
     }
 
     public function test_update_execution_slot_updates_existing_service_and_marks_slot_allocated(): void
@@ -274,7 +290,7 @@ class ProvisioningServiceTest extends TestCase
             'slot_number' => 1,
             'external_port' => 30000,
             'service_name' => 'server-service-1',
-            'status' => ExecutionSlot::STATUS_ALLOCATED,
+            'status' => ExecutionSlotStatus::Allocated,
         ]);
 
         $minecraftBuilder = $this->createMock(MinecraftManifestBuilder::class);
@@ -299,7 +315,7 @@ class ProvisioningServiceTest extends TestCase
 
         $executionSlot->refresh();
 
-        $this->assertSame(ExecutionSlot::STATUS_ALLOCATED, $executionSlot->status);
+        $this->assertSame(ExecutionSlotStatus::Allocated, $executionSlot->status);
     }
 
     public function test_delete_execution_slot_uses_delete_service_call(): void
@@ -308,7 +324,7 @@ class ProvisioningServiceTest extends TestCase
             'slot_number' => 1,
             'external_port' => 30000,
             'service_name' => 'server-service-1',
-            'status' => ExecutionSlot::STATUS_DELETING,
+            'status' => ExecutionSlotStatus::Deleting,
         ]);
 
         $minecraftBuilder = $this->createMock(MinecraftManifestBuilder::class);

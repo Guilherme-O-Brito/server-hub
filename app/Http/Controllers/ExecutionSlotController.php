@@ -6,6 +6,7 @@ use App\Actions\ExecutionSlot\CreateExecutionSlotAction;
 use App\Actions\ExecutionSlot\DeleteExecutionSlotAction;
 use App\Exceptions\ExecutionSlotStateException;
 use App\Models\ExecutionSlot;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
 
 class ExecutionSlotController extends Controller
@@ -22,17 +23,17 @@ class ExecutionSlotController extends Controller
             'server_id',
             'server_type',
         ])
-            ->with([
-                'server:id,server_name,owner_id',
-                'server.owner:id,name',
-            ])
-            ->orderBy('slot_number')
-            ->get()
-            ->each(function (ExecutionSlot $execution_slot) {
-                $execution_slot->makeHidden('server_id');
-                $execution_slot->server?->makeHidden(['id', 'owner_id']);
-                $execution_slot->server?->owner?->makeHidden('id');
-            });
+        ->with([
+            'server:id,server_name,owner_id',
+            'server.owner:id,name',
+        ])
+        ->orderBy('slot_number')
+        ->get()
+        ->each(function (ExecutionSlot $execution_slot) {
+            $execution_slot->makeHidden('server_id');
+            $execution_slot->server?->makeHidden(['id', 'owner_id']);
+            $execution_slot->server?->owner?->makeHidden('id');
+        });
 
         return response()->json($execution_slots);
     }
@@ -49,6 +50,8 @@ class ExecutionSlotController extends Controller
         
         try {
             $action->execute();
+        } catch (ModelNotFoundException $e) {
+            return response()->json(['message' => 'Não há slots de execução para excluir.'], 404);
         } catch (ExecutionSlotStateException $e) {
             return response()->json(['message' => $e->getMessage()], $e->statusCode());
         }

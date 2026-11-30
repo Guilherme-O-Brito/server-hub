@@ -4,7 +4,7 @@ namespace App\Actions;
 
 use App\Exceptions\MinecraftServerStateException;
 use App\Jobs\DeleteMinecraftinfrastructureJob;
-use App\MinecraftServerStatus;
+use App\enums\MinecraftServerStatus;
 use App\Models\ExecutionSlot;
 use App\Models\MinecraftServer;
 use DB;
@@ -25,11 +25,11 @@ class DeleteMinecraftServerAction
 
             $operationId = (string) Str::uuid();
 
-            $server->update([
-                'status' => MinecraftServerStatus::Deleting,
+            $server->fill([
                 'operation_id' => $operationId,
                 'last_error' => null
             ]);
+            $server->updateStatus(MinecraftServerStatus::Deleting);
 
             DB::afterCommit(function () use ($server, $operationId) {
                 DeleteMinecraftinfrastructureJob::dispatch($server->id, $operationId);

@@ -4,7 +4,7 @@ namespace App\Actions\MinecraftWhitelist;
 
 use App\Exceptions\MinecraftServerStateException;
 use App\Jobs\UpdateMinecraftInfrastructureJob;
-use App\MinecraftServerStatus;
+use App\enums\MinecraftServerStatus;
 use App\Models\MinecraftServer;
 use App\Models\MinecraftWhitelist;
 use DB;
@@ -27,11 +27,11 @@ class DeleteMinecraftWhitelistAction
 
             $operationId = (string) Str::uuid();
 
-            $server->update([
-                'status' => MinecraftServerStatus::Provisioning,
+            $server->fill([
                 'operation_id' => $operationId,
                 'last_error' => null
             ]);
+            $server->updateStatus(MinecraftServerStatus::Provisioning);
 
             DB::afterCommit(function () use ($server, $operationId, $minecraftWhitelist) {
                 $minecraftWhitelist->delete();

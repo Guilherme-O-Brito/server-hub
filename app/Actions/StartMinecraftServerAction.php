@@ -5,7 +5,7 @@ namespace App\Actions;
 use App\Actions\ExecutionSlot\AllocateExecutionSlotAction;
 use App\Exceptions\MinecraftServerStateException;
 use App\Jobs\StartMinecraftServerJob;
-use App\MinecraftServerStatus;
+use App\enums\MinecraftServerStatus;
 use App\Models\MinecraftServer;
 use DB;
 use Illuminate\Support\Str;
@@ -32,11 +32,11 @@ class StartMinecraftServerAction
 
             $operationId = (string) Str::uuid();
 
-            $server->update([
-                'status' => MinecraftServerStatus::Starting,
+            $server->fill([
                 'operation_id' => $operationId,
                 'last_error' => null
             ]);
+            $server->updateStatus(MinecraftServerStatus::Starting);
 
             DB::afterCommit(function () use ($server, $slot, $operationId) {
                 StartMinecraftServerJob::dispatch($server->id, $slot->id, $operationId);

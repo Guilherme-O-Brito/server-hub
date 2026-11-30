@@ -4,7 +4,7 @@ namespace App\Actions;
 
 use App\Exceptions\MinecraftServerStateException;
 use App\Jobs\StopMinecraftServerJob;
-use App\MinecraftServerStatus;
+use App\enums\MinecraftServerStatus;
 use App\Models\ExecutionSlot;
 use App\Models\MinecraftServer;
 use DB;
@@ -36,11 +36,11 @@ class StopMinecraftServerAction
 
             $operationId = (string) Str::uuid();
 
-            $server->update([
-                'status' => MinecraftServerStatus::Stopping,
+            $server->fill([
                 'operation_id' => $operationId,
                 'last_error' => null
             ]);
+            $server->updateStatus(MinecraftServerStatus::Stopping);
 
             DB::afterCommit(function () use ($server, $slot, $operationId){
                 StopMinecraftServerJob::dispatch($server->id, $slot->id, $operationId);

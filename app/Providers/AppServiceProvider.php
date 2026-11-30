@@ -38,5 +38,13 @@ class AppServiceProvider extends ServiceProvider
                 Limit::perMinute(5)->by('login-ip:'.$ip),
             ];
         });
+
+        RateLimiter::for('console-commands', function (Request $request) {
+            $ip = (string) $request->ip();
+
+            return [
+                Limit::perSecond(5)->by('login-ip:'.$ip)
+            ];
+        });
     }
 }

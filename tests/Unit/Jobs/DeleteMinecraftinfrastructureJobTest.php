@@ -3,13 +3,17 @@
 namespace Tests\Unit\Jobs;
 
 use App\Jobs\DeleteMinecraftinfrastructureJob;
-use App\MinecraftServerStatus;
+use App\Events\MinecraftServerDeleted;
+use App\Events\MinecraftServerUpdated;
+use App\enums\MinecraftServerStatus;
+use App\enums\ExecutionSlotStatus;
 use App\Models\ExecutionSlot;
 use App\Models\MinecraftServer;
 use App\Models\User;
 use App\Services\Kubernetes\ProvisioningService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
+use Illuminate\Support\Facades\Event;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -20,7 +24,10 @@ class DeleteMinecraftinfrastructureJobTest extends TestCase
     public function test_handle_deletes_current_server_and_releases_its_slot_after_successful_cleanup(): void
     {
         $minecraftServer = $this->createMinecraftServer();
+        $admin = User::factory()->create();
+        $minecraftServer->admins()->attach($admin);
         $executionSlot = ExecutionSlot::factory()->occupied($minecraftServer)->create();
+        Event::fake([MinecraftServerDeleted::class, MinecraftServerUpdated::class]);
 
         $service = $this->createMock(ProvisioningService::class);
         $service->expects($this->once())
@@ -35,9 +42,20 @@ class DeleteMinecraftinfrastructureJobTest extends TestCase
         $executionSlot->refresh();
 
         $this->assertDatabaseMissing('minecraft_servers', ['id' => $minecraftServer->id]);
-        $this->assertSame(ExecutionSlot::STATUS_FREE, $executionSlot->status);
+        $this->assertSame(ExecutionSlotStatus::Free, $executionSlot->status);
         $this->assertNull($executionSlot->server_id);
         $this->assertNull($executionSlot->server_type);
+        Event::assertDispatched(MinecraftServerDeleted::class, function (MinecraftServerDeleted $event) use ($minecraftServer, $admin) {
+            $userIds = array_map('intval', $event->userIds);
+            sort($userIds);
+            $expectedUserIds = [$minecraftServer->owner_id, $admin->id];
+            sort($expectedUserIds);
+
+            return $event->serverId === $minecraftServer->id
+                && $userIds === $expectedUserIds;
+        });
+        Event::assertDispatchedTimes(MinecraftServerDeleted::class, 1);
+        Event::assertNotDispatched(MinecraftServerUpdated::class);
     }
 
     public function test_handle_deletes_current_server_when_it_has_no_slot(): void
@@ -57,6 +75,8 @@ class DeleteMinecraftinfrastructureJobTest extends TestCase
 
     public function test_handle_ignores_job_with_stale_operation_id_without_calling_service_or_releasing_slot(): void
     {
+        Event::fake([MinecraftServerUpdated::class, \App\Events\MinecraftServerStatusChanged::class]);
+
         $minecraftServer = $this->createMinecraftServer(['operation_id' => $this->operationId(9)]);
         $executionSlot = ExecutionSlot::factory()->occupied($minecraftServer)->create();
 
@@ -71,6 +91,7 @@ class DeleteMinecraftinfrastructureJobTest extends TestCase
         $this->assertSame(MinecraftServerStatus::Deleting, $minecraftServer->status);
         $this->assertSame($this->operationId(9), $minecraftServer->operation_id);
         $this->assertTrue($executionSlot->isAllocatedTo($minecraftServer));
+        Event::assertNotDispatched(MinecraftServerDeleted::class);
     }
 
     public function test_handle_ignores_job_when_server_status_no_longer_matches(): void
@@ -127,6 +148,8 @@ class DeleteMinecraftinfrastructureJobTest extends TestCase
 
     public function test_failed_marks_current_deletion_as_delete_failed_and_records_error(): void
     {
+        Event::fake([MinecraftServerUpdated::class, \App\Events\MinecraftServerStatusChanged::class]);
+
         $minecraftServer = $this->createMinecraftServer();
         $executionSlot = ExecutionSlot::factory()->occupied($minecraftServer)->create();
 
@@ -141,10 +164,17 @@ class DeleteMinecraftinfrastructureJobTest extends TestCase
         $this->assertSame(MinecraftServerStatus::DeleteFailed, $minecraftServer->status);
         $this->assertSame('Delete failed', $minecraftServer->last_error);
         $this->assertTrue($executionSlot->isAllocatedTo($minecraftServer));
+        Event::assertDispatched(MinecraftServerUpdated::class, function (MinecraftServerUpdated $event) use ($minecraftServer) {
+            return $event->server->is($minecraftServer)
+                && $event->server->status === MinecraftServerStatus::DeleteFailed
+                && $event->server->last_error === 'Delete failed';
+        });
     }
 
     public function test_failed_ignores_stale_job(): void
     {
+        Event::fake();
+
         $minecraftServer = $this->createMinecraftServer([
             'last_error' => 'newer error',
             'operation_id' => $this->operationId(6),
@@ -158,6 +188,7 @@ class DeleteMinecraftinfrastructureJobTest extends TestCase
         $this->assertSame(MinecraftServerStatus::Deleting, $minecraftServer->status);
         $this->assertSame('newer error', $minecraftServer->last_error);
         $this->assertSame($this->operationId(6), $minecraftServer->operation_id);
+        Event::assertNotDispatched(MinecraftServerUpdated::class);
     }
 
     public function test_middleware_uses_shared_server_lock(): void

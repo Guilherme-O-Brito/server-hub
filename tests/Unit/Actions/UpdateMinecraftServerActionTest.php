@@ -4,12 +4,15 @@ namespace Tests\Unit\Actions;
 
 use App\Actions\UpdateMinecraftServerAction;
 use App\Exceptions\MinecraftServerStateException;
+use App\Events\MinecraftServerUpdated;
+use App\Events\MinecraftServerStatusChanged;
 use App\Jobs\UpdateMinecraftInfrastructureJob;
-use App\MinecraftServerStatus;
+use App\enums\MinecraftServerStatus;
 use App\Models\MinecraftServer;
 use App\Models\MinecraftVersion;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
@@ -43,6 +46,8 @@ class UpdateMinecraftServerActionTest extends TestCase
 
         $action = new UpdateMinecraftServerAction();
 
+        Event::fake([MinecraftServerUpdated::class, MinecraftServerStatusChanged::class]);
+
         $action->execute($user, $minecraftServer, [
             'server_name' => 'Updated Server',
             'difficulty' => 2,
@@ -63,6 +68,15 @@ class UpdateMinecraftServerActionTest extends TestCase
         $this->assertValidOperationId($minecraftServer->operation_id);
         $this->assertNotSame($this->operationId(12), $minecraftServer->operation_id);
         $this->assertNull($minecraftServer->last_error);
+
+        Event::assertDispatched(MinecraftServerStatusChanged::class, function (MinecraftServerStatusChanged $event) use ($minecraftServer) {
+            return $event->server->is($minecraftServer)
+                && $event->server->status === MinecraftServerStatus::Provisioning;
+        });
+        Event::assertDispatched(MinecraftServerUpdated::class, function (MinecraftServerUpdated $event) use ($minecraftServer) {
+            return $event->server->is($minecraftServer)
+                && $event->server->server_name === 'Updated Server';
+        });
 
         Queue::assertPushed(UpdateMinecraftInfrastructureJob::class, function (UpdateMinecraftInfrastructureJob $job) use ($minecraftServer) {
             return $job->serverId === $minecraftServer->id
@@ -91,6 +105,7 @@ class UpdateMinecraftServerActionTest extends TestCase
             'status' => $status,
             'operation_id' => $this->operationId(8),
         ]);
+        Event::fake();
 
         try {
             (new UpdateMinecraftServerAction())->execute($user, $minecraftServer, [
@@ -116,6 +131,7 @@ class UpdateMinecraftServerActionTest extends TestCase
         $this->assertFalse($minecraftServer->allow_flight);
         $this->assertSame($status, $minecraftServer->status);
         $this->assertSame($this->operationId(8), $minecraftServer->operation_id);
+        Event::assertNotDispatched(MinecraftServerUpdated::class);
         Queue::assertNothingPushed();
     }
 

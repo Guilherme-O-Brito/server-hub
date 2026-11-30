@@ -4,7 +4,7 @@ namespace App\Actions\MinecraftOperator;
 
 use App\Exceptions\MinecraftServerStateException;
 use App\Jobs\UpdateMinecraftInfrastructureJob;
-use App\MinecraftServerStatus;
+use App\enums\MinecraftServerStatus;
 use App\Models\MinecraftServer;
 use DB;
 use Illuminate\Support\Str;
@@ -24,11 +24,11 @@ class CreateMinecraftOperatorAction
 
             $operationId = (string) Str::uuid();
 
-            $server->update([
-                'status' => MinecraftServerStatus::Provisioning,
+            $server->fill([
                 'operation_id' => $operationId,
                 'last_error' => null
             ]);
+            $server->updateStatus(MinecraftServerStatus::Provisioning);
 
             $server->operators()->create([
                 'nickname' => $validated['nickname']

@@ -6,12 +6,15 @@ use App\Actions\ExecutionSlot\AllocateExecutionSlotAction;
 use App\Actions\StartMinecraftServerAction;
 use App\Exceptions\MinecraftServerStateException;
 use App\Exceptions\NoExecutionSlotAvailableException;
+use App\Events\MinecraftServerUpdated;
 use App\Jobs\StartMinecraftServerJob;
-use App\MinecraftServerStatus;
+use App\enums\MinecraftServerStatus;
+use App\enums\ExecutionSlotStatus;
 use App\Models\ExecutionSlot;
 use App\Models\MinecraftServer;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -31,8 +34,9 @@ class StartMinecraftServerActionTest extends TestCase
         ]);
         $executionSlot = ExecutionSlot::factory()->create([
             'slot_number' => 1,
-            'status' => ExecutionSlot::STATUS_FREE,
+            'status' => ExecutionSlotStatus::Free,
         ]);
+        Event::fake([MinecraftServerUpdated::class, \App\Events\MinecraftServerStatusChanged::class]);
 
         $result = (new StartMinecraftServerAction(new AllocateExecutionSlotAction()))->execute($minecraftServer);
 
@@ -44,8 +48,9 @@ class StartMinecraftServerActionTest extends TestCase
         $this->assertValidOperationId($minecraftServer->operation_id);
         $this->assertNotSame($this->operationId(3), $minecraftServer->operation_id);
         $this->assertNull($minecraftServer->last_error);
-        $this->assertSame(ExecutionSlot::STATUS_ALLOCATED, $executionSlot->status);
+        $this->assertSame(ExecutionSlotStatus::Allocated, $executionSlot->status);
         $this->assertTrue($executionSlot->server->is($minecraftServer));
+        Event::assertDispatched(MinecraftServerUpdated::class, fn (MinecraftServerUpdated $event) => $event->server->is($minecraftServer));
 
         Queue::assertPushed(StartMinecraftServerJob::class, function (StartMinecraftServerJob $job) use ($minecraftServer, $executionSlot) {
             return $job->serverId === $minecraftServer->id
@@ -57,6 +62,7 @@ class StartMinecraftServerActionTest extends TestCase
     public function test_execute_calls_allocate_execution_slot_action(): void
     {
         Queue::fake();
+        Event::fake([MinecraftServerUpdated::class, \App\Events\MinecraftServerStatusChanged::class]);
 
         $owner = User::factory()->create();
         $minecraftServer = $this->createMinecraftServer($owner, MinecraftServerStatus::Stopped, [
@@ -64,7 +70,7 @@ class StartMinecraftServerActionTest extends TestCase
         ]);
         $executionSlot = ExecutionSlot::factory()->create([
             'slot_number' => 1,
-            'status' => ExecutionSlot::STATUS_FREE,
+            'status' => ExecutionSlotStatus::Free,
         ]);
 
         $allocateAction = $this->createMock(AllocateExecutionSlotAction::class);
@@ -81,6 +87,7 @@ class StartMinecraftServerActionTest extends TestCase
         $this->assertSame(MinecraftServerStatus::Starting, $minecraftServer->refresh()->status);
         $this->assertValidOperationId($minecraftServer->operation_id);
         $this->assertNotSame($this->operationId(7), $minecraftServer->operation_id);
+        Event::assertDispatched(MinecraftServerUpdated::class, fn (MinecraftServerUpdated $event) => $event->server->is($minecraftServer));
         Queue::assertPushed(StartMinecraftServerJob::class, function (StartMinecraftServerJob $job) use ($minecraftServer, $executionSlot) {
             return $job->serverId === $minecraftServer->id
                 && $job->slotId === $executionSlot->id
@@ -99,7 +106,7 @@ class StartMinecraftServerActionTest extends TestCase
         ]);
         $executionSlot = ExecutionSlot::factory()->create([
             'slot_number' => 1,
-            'status' => ExecutionSlot::STATUS_FREE,
+            'status' => ExecutionSlotStatus::Free,
         ]);
 
         try {
@@ -115,7 +122,7 @@ class StartMinecraftServerActionTest extends TestCase
 
         $this->assertSame($status, $minecraftServer->status);
         $this->assertSame($this->operationId(5), $minecraftServer->operation_id);
-        $this->assertSame(ExecutionSlot::STATUS_FREE, $executionSlot->status);
+        $this->assertSame(ExecutionSlotStatus::Free, $executionSlot->status);
         $this->assertNull($executionSlot->server_id);
         $this->assertNull($executionSlot->server_type);
         Queue::assertNothingPushed();

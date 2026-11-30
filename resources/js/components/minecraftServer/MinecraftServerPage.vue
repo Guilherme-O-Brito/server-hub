@@ -113,7 +113,7 @@
                 :hostname="server.executionSlot.hostname ?? ''"
             />
 
-            <ServerConsole class="mt-8" :status="server.status" />
+            <ServerConsole class="mt-8" :server-id="serverId" :status="server.status" />
         </template>
     </main>
 
@@ -159,7 +159,6 @@
 import {
     inject,
     nextTick,
-    onBeforeUnmount,
     ref,
     watch,
 } from 'vue';
@@ -187,9 +186,12 @@ import {
     fetchMinecraftServerAdmins,
     fetchOperators,
     fetchWhitelist,
+    mergeMinecraftServerUpdate,
     startMinecraftServer,
     stopMinecraftServer,
+    unwrapMinecraftServerUpdate,
 } from './services/minecraftServerService';
+import { useMinecraftServerUpdates } from '../../composables/useMinecraftServerUpdates';
 
 const props = defineProps({
     serverId: {
@@ -200,7 +202,6 @@ const props = defineProps({
 
 const router = useRouter();
 const auth = inject('auth');
-const STATUS_REFRESH_INTERVAL = 5000;
 
 const server = ref(null);
 const whitelist = ref([]);
@@ -224,7 +225,6 @@ const isAdminModalOpen = ref(false);
 const deletionTarget = ref(null);
 const deletionError = ref('');
 const isDeleting = ref(false);
-let statusRefreshTimer = null;
 
 const errorMessage = (error, fallback) => (
     error.response?.data?.errors?.nickname?.[0]
@@ -283,6 +283,55 @@ const loadAdmins = async () => {
 const refreshServer = async () => {
     server.value = await fetchMinecraftServer(props.serverId);
 };
+
+const handleServerUpdated = (payload) => {
+    const serverData = unwrapMinecraftServerUpdate(payload);
+
+    if (
+        !serverData
+        || Number(serverData.id) !== Number(props.serverId)
+        || !server.value
+    ) {
+        return;
+    }
+
+    const updatedServer = mergeMinecraftServerUpdate(
+        serverData,
+        server.value,
+        auth?.user?.id,
+    );
+
+    if (!updatedServer) {
+        return;
+    }
+
+    server.value = updatedServer;
+
+    if (Array.isArray(serverData.whitelist)) {
+        whitelist.value = serverData.whitelist;
+    }
+
+    if (Array.isArray(serverData.operators)) {
+        operators.value = serverData.operators;
+    }
+
+    if (Array.isArray(serverData.admins)) {
+        admins.value = serverData.admins;
+    }
+};
+
+const handleServerDeleted = ({ id } = {}) => {
+    if (id == null || Number(id) !== Number(props.serverId)) {
+        return;
+    }
+
+    void router.replace({ name: 'servers.index' });
+};
+
+useMinecraftServerUpdates(() => props.serverId, {
+    onUpdated: handleServerUpdated,
+    onDeleted: handleServerDeleted,
+});
 
 const loadDashboard = async () => {
     isLoading.value = true;
@@ -506,42 +555,9 @@ const handleNicknameSubmit = async (nickname) => {
     }
 };
 
-const stopStatusRefresh = () => {
-    if (statusRefreshTimer) {
-        window.clearInterval(statusRefreshTimer);
-        statusRefreshTimer = null;
-    }
-};
-
-const startStatusRefresh = () => {
-    stopStatusRefresh();
-    statusRefreshTimer = window.setInterval(async () => {
-        if (!server.value || isControlBusy.value) {
-            return;
-        }
-
-        try {
-            await refreshServer();
-        } catch {
-            // Keep the last confirmed server state when a refresh fails.
-        }
-    }, STATUS_REFRESH_INTERVAL);
-};
-
 watch(
     () => props.serverId,
-    async () => {
-        stopStatusRefresh();
-        await loadDashboard();
-
-        if (!pageError.value) {
-            startStatusRefresh();
-        }
-    },
+    loadDashboard,
     { immediate: true },
 );
-
-onBeforeUnmount(() => {
-    stopStatusRefresh();
-});
 </script>

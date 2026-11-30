@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
-use App\MinecraftServerStatus;
+use App\enums\MinecraftServerStatus;
+use App\Events\MinecraftServerStatusChanged;
+use App\Events\MinecraftServerUpdated;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
@@ -24,10 +26,21 @@ class MinecraftServer extends Model
         'allow_flight',
         'status',
         'last_error',
-        'operation_id'
+        'operation_id',
+        'seed'
     ];
     
     protected $guarded = ['id', 'owner_id'];
+
+    /**
+     * The attributes that should be hidden for serialization.
+     *
+     * @var list<string>
+     */
+    protected $hidden = [
+        'operation_id',
+        'last_error'
+    ];
 
     protected $casts = [
         'force_gamemode' => 'boolean',
@@ -36,6 +49,13 @@ class MinecraftServer extends Model
         'minecraft_server_id' => 'integer',
         'status' => MinecraftServerStatus::class
     ];
+
+    protected static function booted()
+    {
+        static::updated(function (MinecraftServer $server) {
+            MinecraftServerUpdated::dispatch($server);
+        });
+    }
 
     public function owner() 
     {
@@ -68,6 +88,19 @@ class MinecraftServer extends Model
             ExecutionSlot::class,
             'server'
         );
+    }
+
+    /**
+     * Used to centralize status changes on Minecraft Servers and to guarantee the correct dispatch of its event
+     * @param MinecraftServerStatus $status
+     * @return void
+     */
+    public function updateStatus(MinecraftServerStatus $status)
+    {
+        $this->status = $status;
+        $this->save();
+
+        MinecraftServerStatusChanged::dispatch($this);
     }
 
     public function scopeVisibleToUser(Builder $query, User $user): Builder
@@ -109,5 +142,10 @@ class MinecraftServer extends Model
     public function getStorageName(): string
     {
         return "minecraft-{$this->id}-storage";
+    }
+
+    public function getServiceName(): string
+    {
+        return "minecraft-{$this->id}-console-service";
     }
 }
