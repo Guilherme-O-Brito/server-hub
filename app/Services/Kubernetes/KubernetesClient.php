@@ -150,11 +150,15 @@ class KubernetesClient
         return $this->handleResponse($response, []);
     }
 
-    public function deleteSecret(string $name): array
+    public function deleteSecret(string $name): void
     {
         $response = $this->client()->delete("{$this->baseUrl}/api/v1/namespaces/games/secrets/{$name}");
 
-        return $this->handleResponse($response, []);
+        if ($response->status() === 404) {
+            return;
+        }
+
+        $this->handleResponse($response, []);
     }
 
 }
