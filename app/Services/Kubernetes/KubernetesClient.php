@@ -136,4 +136,25 @@ class KubernetesClient
         $this->handleResponse($response, []);
     }
     
+    public function createSecret(array $manifest): array
+    {
+        $response = $this->client()->post("{$this->baseUrl}/api/v1/namespaces/games/secrets", $manifest);
+
+        return $this->handleResponse($response, $manifest);
+    }
+
+    public function getSecret(string $name): array
+    {
+        $response = $this->client()->get("{$this->baseUrl}/api/v1/namespaces/games/secrets/{$name}");
+
+        return $this->handleResponse($response, []);
+    }
+
+    public function deleteSecret(string $name): array
+    {
+        $response = $this->client()->delete("{$this->baseUrl}/api/v1/namespaces/games/secrets/{$name}");
+
+        return $this->handleResponse($response, []);
+    }
+
 }
