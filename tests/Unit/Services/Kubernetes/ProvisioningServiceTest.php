@@ -11,6 +11,7 @@ use App\Services\Kubernetes\ExecutionSlotManifestBuilder;
 use App\Services\Kubernetes\KubernetesClient;
 use App\Services\Kubernetes\MinecraftManifestBuilder;
 use App\Services\Kubernetes\ProvisioningService;
+use App\Services\Minecraft\MinecraftRconCredentialService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -37,6 +38,7 @@ class ProvisioningServiceTest extends TestCase
         $builder = $this->createMock(MinecraftManifestBuilder::class);
         $slotBuilder = $this->createMock(ExecutionSlotManifestBuilder::class);
         $client = $this->createMock(KubernetesClient::class);
+        $credentials = $this->createMock(MinecraftRconCredentialService::class);
 
         $configMapManifest = ['kind' => 'ConfigMap'];
         $pvcManifest = ['kind' => 'PersistentVolumeClaim'];
@@ -83,7 +85,7 @@ class ProvisioningServiceTest extends TestCase
             ->with($serviceManifest)
             ->willReturn([]);
 
-        $service = new ProvisioningService($builder, $slotBuilder, $client);
+        $service = $this->newProvisioningService($builder, $slotBuilder, $client, $credentials);
 
         $service->provisionMinecraftServer($minecraftServer);
 
@@ -107,6 +109,7 @@ class ProvisioningServiceTest extends TestCase
         $builder = $this->createMock(MinecraftManifestBuilder::class);
         $slotBuilder = $this->createMock(ExecutionSlotManifestBuilder::class);
         $client = $this->createMock(KubernetesClient::class);
+        $credentials = $this->createMock(MinecraftRconCredentialService::class);
 
         $client->expects($this->once())
             ->method('deleteDeployment')
@@ -124,7 +127,11 @@ class ProvisioningServiceTest extends TestCase
             ->method('deleteService')
             ->with("minecraft-{$minecraftServer->id}-console-service");
 
-        $service = new ProvisioningService($builder, $slotBuilder, $client);
+        $credentials->expects($this->once())
+            ->method('deleteRconSecret')
+            ->with($minecraftServer);
+
+        $service = $this->newProvisioningService($builder, $slotBuilder, $client, $credentials);
 
         $service->deleteMinecraftServer($minecraftServer);
     }
@@ -144,6 +151,7 @@ class ProvisioningServiceTest extends TestCase
         $builder = $this->createMock(MinecraftManifestBuilder::class);
         $slotBuilder = $this->createMock(ExecutionSlotManifestBuilder::class);
         $client = $this->createMock(KubernetesClient::class);
+        $credentials = $this->createMock(MinecraftRconCredentialService::class);
 
         $configMapManifest = ['kind' => 'ConfigMap'];
 
@@ -157,7 +165,7 @@ class ProvisioningServiceTest extends TestCase
             ->with("minecraft-env-{$minecraftServer->id}", $configMapManifest)
             ->willReturn([]);
 
-        $service = new ProvisioningService($builder, $slotBuilder, $client);
+        $service = $this->newProvisioningService($builder, $slotBuilder, $client, $credentials);
 
         $service->updateMinecraftServer($minecraftServer);
 
@@ -182,6 +190,7 @@ class ProvisioningServiceTest extends TestCase
         $builder = $this->createMock(MinecraftManifestBuilder::class);
         $slotBuilder = $this->createMock(ExecutionSlotManifestBuilder::class);
         $client = $this->createMock(KubernetesClient::class);
+        $credentials = $this->createMock(MinecraftRconCredentialService::class);
 
         $deploymentManifest = [
             'kind' => 'Deployment',
@@ -198,12 +207,16 @@ class ProvisioningServiceTest extends TestCase
             ->with($minecraftServer)
             ->willReturn($deploymentManifest);
 
+        $credentials->expects($this->once())
+            ->method('createRconSecret')
+            ->with($minecraftServer);
+
         $client->expects($this->once())
             ->method('updateDeployment')
             ->with("minecraft-{$minecraftServer->id}", $expectedManifest)
             ->willReturn([]);
 
-        $service = new ProvisioningService($builder, $slotBuilder, $client);
+        $service = $this->newProvisioningService($builder, $slotBuilder, $client, $credentials);
 
         $service->startMinecraftServer($minecraftServer);
     }
@@ -224,6 +237,7 @@ class ProvisioningServiceTest extends TestCase
         $builder = $this->createMock(MinecraftManifestBuilder::class);
         $slotBuilder = $this->createMock(ExecutionSlotManifestBuilder::class);
         $client = $this->createMock(KubernetesClient::class);
+        $credentials = $this->createMock(MinecraftRconCredentialService::class);
 
         $deploymentManifest = [
             'kind' => 'Deployment',
@@ -243,11 +257,88 @@ class ProvisioningServiceTest extends TestCase
         $client->expects($this->once())
             ->method('updateDeployment')
             ->with("minecraft-{$minecraftServer->id}", $expectedManifest)
+            ->willReturn(['metadata' => ['generation' => 9]]);
+
+        $credentials->expects($this->never())->method('deleteRconSecret');
+
+        $service = $this->newProvisioningService($builder, $slotBuilder, $client, $credentials);
+
+        $this->assertSame(9, $service->stopMinecraftServer($minecraftServer));
+    }
+
+    public function test_is_minecraft_server_stopped_waits_for_the_deployment_to_observe_the_scale_down(): void
+    {
+        $minecraftServer = new MinecraftServer();
+        $minecraftServer->id = 42;
+        $builder = $this->createMock(MinecraftManifestBuilder::class);
+        $slotBuilder = $this->createMock(ExecutionSlotManifestBuilder::class);
+        $client = $this->createMock(KubernetesClient::class);
+        $credentials = $this->createMock(MinecraftRconCredentialService::class);
+
+        $client->expects($this->once())
+            ->method('getDeployment')
+            ->with('minecraft-42')
+            ->willReturn([
+                'spec' => ['replicas' => 0],
+                'status' => ['observedGeneration' => 8],
+            ]);
+        $client->expects($this->never())->method('listPodsByLabelSelector');
+
+        $service = $this->newProvisioningService($builder, $slotBuilder, $client, $credentials);
+
+        $this->assertFalse($service->isMinecraftServerStopped($minecraftServer, 9));
+    }
+
+    public function test_is_minecraft_server_stopped_requires_no_pods_after_scale_down_is_observed(): void
+    {
+        $minecraftServer = new MinecraftServer();
+        $minecraftServer->id = 42;
+        $builder = $this->createMock(MinecraftManifestBuilder::class);
+        $slotBuilder = $this->createMock(ExecutionSlotManifestBuilder::class);
+        $client = $this->createMock(KubernetesClient::class);
+        $credentials = $this->createMock(MinecraftRconCredentialService::class);
+
+        $client->expects($this->once())
+            ->method('getDeployment')
+            ->with('minecraft-42')
+            ->willReturn([
+                'spec' => ['replicas' => 0],
+                'status' => ['observedGeneration' => 9],
+            ]);
+        $client->expects($this->once())
+            ->method('listPodsByLabelSelector')
+            ->with('app=minecraft-42')
+            ->willReturn([['metadata' => ['name' => 'minecraft-42-pod', 'deletionTimestamp' => 'now']]]);
+
+        $service = $this->newProvisioningService($builder, $slotBuilder, $client, $credentials);
+
+        $this->assertFalse($service->isMinecraftServerStopped($minecraftServer, 9));
+    }
+
+    public function test_is_minecraft_server_stopped_returns_true_only_when_generation_is_observed_and_pods_are_gone(): void
+    {
+        $minecraftServer = new MinecraftServer();
+        $minecraftServer->id = 42;
+        $builder = $this->createMock(MinecraftManifestBuilder::class);
+        $slotBuilder = $this->createMock(ExecutionSlotManifestBuilder::class);
+        $client = $this->createMock(KubernetesClient::class);
+        $credentials = $this->createMock(MinecraftRconCredentialService::class);
+
+        $client->expects($this->once())
+            ->method('getDeployment')
+            ->with('minecraft-42')
+            ->willReturn([
+                'spec' => ['replicas' => 0],
+                'status' => ['observedGeneration' => 9],
+            ]);
+        $client->expects($this->once())
+            ->method('listPodsByLabelSelector')
+            ->with('app=minecraft-42')
             ->willReturn([]);
 
-        $service = new ProvisioningService($builder, $slotBuilder, $client);
+        $service = $this->newProvisioningService($builder, $slotBuilder, $client, $credentials);
 
-        $service->stopMinecraftServer($minecraftServer);
+        $this->assertTrue($service->isMinecraftServerStopped($minecraftServer, 9));
     }
 
     public function test_provision_execution_slot_uses_builder_and_client_without_changing_slot_state(): void
@@ -262,6 +353,7 @@ class ProvisioningServiceTest extends TestCase
         $minecraftBuilder = $this->createMock(MinecraftManifestBuilder::class);
         $slotBuilder = $this->createMock(ExecutionSlotManifestBuilder::class);
         $client = $this->createMock(KubernetesClient::class);
+        $credentials = $this->createMock(MinecraftRconCredentialService::class);
 
         $serviceManifest = ['kind' => 'Service'];
 
@@ -275,7 +367,7 @@ class ProvisioningServiceTest extends TestCase
             ->with($serviceManifest)
             ->willReturn([]);
 
-        $service = new ProvisioningService($minecraftBuilder, $slotBuilder, $client);
+        $service = $this->newProvisioningService($minecraftBuilder, $slotBuilder, $client, $credentials);
 
         $service->provisionExecutionSlotService($executionSlot);
 
@@ -296,6 +388,7 @@ class ProvisioningServiceTest extends TestCase
         $minecraftBuilder = $this->createMock(MinecraftManifestBuilder::class);
         $slotBuilder = $this->createMock(ExecutionSlotManifestBuilder::class);
         $client = $this->createMock(KubernetesClient::class);
+        $credentials = $this->createMock(MinecraftRconCredentialService::class);
 
         $serviceManifest = ['kind' => 'Service'];
 
@@ -309,7 +402,7 @@ class ProvisioningServiceTest extends TestCase
             ->with('server-service-1', $serviceManifest)
             ->willReturn([]);
 
-        $service = new ProvisioningService($minecraftBuilder, $slotBuilder, $client);
+        $service = $this->newProvisioningService($minecraftBuilder, $slotBuilder, $client, $credentials);
 
         $service->updateExecutionSlotService($executionSlot);
 
@@ -330,13 +423,23 @@ class ProvisioningServiceTest extends TestCase
         $minecraftBuilder = $this->createMock(MinecraftManifestBuilder::class);
         $slotBuilder = $this->createMock(ExecutionSlotManifestBuilder::class);
         $client = $this->createMock(KubernetesClient::class);
+        $credentials = $this->createMock(MinecraftRconCredentialService::class);
 
         $client->expects($this->once())
             ->method('deleteService')
             ->with('server-service-1');
 
-        $service = new ProvisioningService($minecraftBuilder, $slotBuilder, $client);
+        $service = $this->newProvisioningService($minecraftBuilder, $slotBuilder, $client, $credentials);
 
         $service->deleteExecutionSlotService($executionSlot);
+    }
+
+    private function newProvisioningService(
+        MinecraftManifestBuilder $minecraftBuilder,
+        ExecutionSlotManifestBuilder $slotBuilder,
+        KubernetesClient $client,
+        MinecraftRconCredentialService $credentials
+    ): ProvisioningService {
+        return new ProvisioningService($credentials, $minecraftBuilder, $slotBuilder, $client);
     }
 }

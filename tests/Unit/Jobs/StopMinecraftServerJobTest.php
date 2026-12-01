@@ -5,6 +5,7 @@ namespace Tests\Unit\Jobs;
 use App\Events\ExecutionSlotStatusChanged;
 use App\Events\MinecraftServerUpdated;
 use App\Jobs\StopMinecraftServerJob;
+use App\Jobs\WaitForMinecraftServerStopJob;
 use App\enums\MinecraftServerStatus;
 use App\enums\ExecutionSlotStatus;
 use App\Models\ExecutionSlot;
@@ -14,6 +15,7 @@ use App\Services\Kubernetes\ProvisioningService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -21,12 +23,12 @@ class StopMinecraftServerJobTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_handle_runs_current_operation_marks_server_stopped_and_releases_slot(): void
+    public function test_handle_scales_server_down_and_schedules_pod_termination_check(): void
     {
         Event::fake([MinecraftServerUpdated::class, ExecutionSlotStatusChanged::class, \App\Events\MinecraftServerStatusChanged::class]);
+        Queue::fake();
 
         $minecraftServer = $this->createMinecraftServer([
-            'last_error' => 'previous error',
             'operation_id' => $this->operationId(4),
         ]);
         $executionSlot = ExecutionSlot::factory()->occupied($minecraftServer)->create();
@@ -34,7 +36,8 @@ class StopMinecraftServerJobTest extends TestCase
         $service = $this->createMock(ProvisioningService::class);
         $service->expects($this->once())
             ->method('stopMinecraftServer')
-            ->with($this->callback(fn (MinecraftServer $server) => $server->is($minecraftServer)));
+            ->with($this->callback(fn (MinecraftServer $server) => $server->is($minecraftServer)))
+            ->willReturn(12);
 
         (new StopMinecraftServerJob($minecraftServer->id, $executionSlot->id, $this->operationId(4)))
             ->handle($service);
@@ -42,18 +45,20 @@ class StopMinecraftServerJobTest extends TestCase
         $minecraftServer->refresh();
         $executionSlot->refresh();
 
-        $this->assertSame(MinecraftServerStatus::Stopped, $minecraftServer->status);
+        $this->assertSame(MinecraftServerStatus::Stopping, $minecraftServer->status);
         $this->assertSame($this->operationId(4), $minecraftServer->operation_id);
         $this->assertNull($minecraftServer->last_error);
-        $this->assertSame(ExecutionSlotStatus::Free, $executionSlot->status);
-        $this->assertNull($executionSlot->server_id);
-        $this->assertNull($executionSlot->server_type);
-        Event::assertDispatched(ExecutionSlotStatusChanged::class, function (ExecutionSlotStatusChanged $event) use ($executionSlot) {
-            return $event->slot->is($executionSlot)
-                && $event->slot->status === ExecutionSlotStatus::Free;
+        $this->assertSame(ExecutionSlotStatus::Allocated, $executionSlot->status);
+        $this->assertTrue($executionSlot->isAllocatedTo($minecraftServer));
+        Queue::assertPushed(WaitForMinecraftServerStopJob::class, function (WaitForMinecraftServerStopJob $job) use ($minecraftServer, $executionSlot) {
+            return $job->serverId === $minecraftServer->id
+                && $job->slotId === $executionSlot->id
+                && $job->operationId === $this->operationId(4)
+                && $job->deploymentGeneration === 12
+                && $job->deadlineTimestamp > now()->timestamp;
         });
-        Event::assertDispatchedTimes(ExecutionSlotStatusChanged::class, 1);
-        Event::assertDispatched(MinecraftServerUpdated::class, fn (MinecraftServerUpdated $event) => $event->server->is($minecraftServer));
+        Event::assertNotDispatched(ExecutionSlotStatusChanged::class);
+        Event::assertNotDispatched(MinecraftServerUpdated::class);
     }
 
     public function test_handle_keeps_current_server_and_slot_unchanged_if_service_throws(): void
@@ -131,6 +136,8 @@ class StopMinecraftServerJobTest extends TestCase
 
     public function test_handle_does_not_finalize_when_operation_is_superseded_during_stop(): void
     {
+        Queue::fake();
+
         $minecraftServer = $this->createMinecraftServer();
         $executionSlot = ExecutionSlot::factory()->occupied($minecraftServer)->create();
         $service = $this->createMock(ProvisioningService::class);
@@ -141,6 +148,8 @@ class StopMinecraftServerJobTest extends TestCase
                     'status' => MinecraftServerStatus::Deleting,
                     'operation_id' => $this->operationId(5),
                 ]);
+
+                return 12;
             });
 
         (new StopMinecraftServerJob($minecraftServer->id, $executionSlot->id, $this->operationId(4)))

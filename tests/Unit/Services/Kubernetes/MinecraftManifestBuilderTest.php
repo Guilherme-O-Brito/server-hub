@@ -41,6 +41,7 @@ class MinecraftManifestBuilderTest extends TestCase
         $configMap = $builder->server_env($minecraftServer);
         $deployment = $builder->deployment($minecraftServer);
         $consoleService = $builder->service($minecraftServer);
+        $rconSecret = $builder->rconSecret($minecraftServer, 'generated-rcon-password');
 
         $expectedLabels = [
             'app.kubernetes.io/name' => 'minecraft',
@@ -102,15 +103,24 @@ class MinecraftManifestBuilderTest extends TestCase
         $this->assertSame('itzg/minecraft-server:latest', $deployment['spec']['template']['spec']['containers'][0]['image']);
         $this->assertSame([
             [
-                'name' => 'RCON_PASSWORD',
-                'valueFrom' => [
-                    'secretKeyRef' => [
-                        'name' => 'minecraft-secret',
-                        'key' => 'password',
-                    ],
-                ],
+                'name' => 'RCON_PASSWORD_FILE',
+                'value' => '/run/secrets/rcon/password',
             ],
         ], $deployment['spec']['template']['spec']['containers'][0]['env']);
+        $this->assertSame([
+            'name' => 'rcon-secret',
+            'mountPath' => '/run/secrets/rcon',
+            'readOnly' => true,
+        ], $deployment['spec']['template']['spec']['containers'][0]['volumeMounts'][2]);
+        $this->assertSame([
+            'name' => 'rcon-secret',
+            'secret' => [
+                'secretName' => "minecraft-{$minecraftServer->id}-rcon",
+            ],
+        ], $deployment['spec']['template']['spec']['volumes'][2]);
+        $this->assertSame('minecraft-'.$minecraftServer->id.'-rcon', $rconSecret['metadata']['name']);
+        $this->assertSame('games', $rconSecret['metadata']['namespace']);
+        $this->assertSame(['password' => 'generated-rcon-password'], $rconSecret['stringData']);
 
         $this->assertSame([
             'apiVersion' => 'v1',

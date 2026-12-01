@@ -26,7 +26,7 @@ class SendMinecraftServerCommandActionTest extends TestCase
         $rcon = $this->createMock(MinecraftRconService::class);
         $rcon->expects($this->once())
             ->method('execute')
-            ->with("minecraft-{$server->id}-console-service.games.svc.cluster.local", 'say hello')
+            ->with($server, 'say hello')
             ->willReturn(' [Server] hello');
 
         $response = (new SendMinecraftServerCommandAction($rcon))->execute($server, 'say hello');
@@ -89,7 +89,7 @@ class SendMinecraftServerCommandActionTest extends TestCase
         $rcon = $this->createMock(MinecraftRconService::class);
         $rcon->expects($this->once())
             ->method('execute')
-            ->with("minecraft-{$server->id}-console-service.games.svc.cluster.local", 'list')
+            ->with($server, 'list')
             ->willThrowException(new RuntimeException('Connection refused'));
 
         $this->expectException(RuntimeException::class);
