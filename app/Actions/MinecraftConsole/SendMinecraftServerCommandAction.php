@@ -23,10 +23,8 @@ class SendMinecraftServerCommandAction {
                 'Minecraft server is not running.'
             );
         }
-
-        $minecraft_rcon_host = "{$server->getServiceName()}.games.svc.cluster.local";
         
-        $response = $this->minecraftRconService->execute($minecraft_rcon_host, $command);
+        $response = $this->minecraftRconService->execute($server, $command);
         
         return $response;
     }
