@@ -104,16 +104,14 @@ spec:
         )
       message: "Minecraft containers may expose only TCP port 25565."
 
-    # Configuração somente através de um ConfigMap.
+    # Configuração somente através do ConfigMap e arquivo RCON do Secret.
     - expression: >
         variables.containers.all(c,
           has(c.env) &&
           c.env.size() == 1 &&
-          c.env[0].name == 'RCON_PASSWORD' &&
-          has(c.env[0].valueFrom) &&
-          has(c.env[0].valueFrom.secretKeyRef) &&
-          c.env[0].valueFrom.secretKeyRef.name == 'minecraft-secret' &&
-          c.env[0].valueFrom.secretKeyRef.key == 'password' &&
+          c.env[0].name == 'RCON_PASSWORD_FILE' &&
+          has(c.env[0].value) &&
+          c.env[0].value == '/run/secrets/rcon/password' &&
           has(c.envFrom) &&
           c.envFrom.size() == 1 &&
           c.envFrom.all(e,
@@ -122,12 +120,12 @@ spec:
             e.configMapRef.name != 'kube-root-ca.crt'
           )
         )
-      message: "Minecraft environment must come from exactly one ConfigMap."
+      message: "Minecraft workloads must use one ConfigMap and the approved RCON password file path."
 
-    # Apenas os dois mounts definidos pelo Builder.
+    # Apenas os três mounts definidos pelo Builder.
     - expression: >
         variables.containers.all(c,
-          c.volumeMounts.size() == 2 &&
+          c.volumeMounts.size() == 3 &&
           c.volumeMounts.exists(v,
             v.name == 'minecraft-data' &&
             v.mountPath == '/data'
@@ -135,9 +133,14 @@ spec:
           c.volumeMounts.exists(v,
             v.name == 'tmp' &&
             v.mountPath == '/tmp'
+          ) &&
+          c.volumeMounts.exists(v,
+            v.name == 'rcon-secret' &&
+            v.mountPath == '/run/secrets/rcon' &&
+            v.readOnly == true
           )
         )
-      message: "Only the Minecraft data and tmp volume mounts are allowed."
+      message: "Only the Minecraft data, tmp, and read-only RCON secret mounts are allowed."
 
     # SecurityContext exatamente no formato esperado.
     - expression: >
@@ -163,9 +166,9 @@ spec:
         variables.podSpec.securityContext.fsGroup == 1000
       message: "Minecraft Pods must use fsGroup 1000."
 
-    # Somente PVC + emptyDir.
+    # Somente PVC + emptyDir + Secret RCON específico deste servidor.
     - expression: >
-        variables.podSpec.volumes.size() == 2 &&
+        variables.podSpec.volumes.size() == 3 &&
         variables.podSpec.volumes.exists(v,
           v.name == 'minecraft-data' &&
           has(v.persistentVolumeClaim)
@@ -173,8 +176,14 @@ spec:
         variables.podSpec.volumes.exists(v,
           v.name == 'tmp' &&
           has(v.emptyDir)
+        ) &&
+        variables.podSpec.volumes.exists(v,
+          v.name == 'rcon-secret' &&
+          has(v.secret) &&
+          v.secret.secretName == 'minecraft-' +
+            object.spec.template.metadata.labels['server-hub.io/server-id'] + '-rcon'
         )
-      message: "Only minecraft-data PVC and tmp emptyDir volumes are allowed."
+      message: "Only the Minecraft data PVC, tmp emptyDir, and server-specific RCON Secret volumes are allowed."
 
 ---
 apiVersion: admissionregistration.k8s.io/v1

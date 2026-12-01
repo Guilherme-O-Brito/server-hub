@@ -8,20 +8,28 @@ rules:
   - apiGroups: [""]
     resources:
       - configmaps
-      - persistentvolumeclaims
       - services
     verbs:
       - create
-      - get
-      - list
       - update
       - delete
-  - apiGroups: ["apps"]
-    resources: 
-      - deployments
+  - apiGroups: [""]
+    resources:
+      - persistentvolumeclaims
+    verbs:
+      - create
+      - delete
+  - apiGroups: [""]
+    resources:
+      - secrets
     verbs:
       - create
       - get
-      - list
+      - delete
+  - apiGroups: ["apps"]
+    resources:
+      - deployments
+    verbs:
+      - create
       - update
       - delete
