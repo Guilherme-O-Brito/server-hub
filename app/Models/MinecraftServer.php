@@ -148,4 +148,9 @@ class MinecraftServer extends Model
     {
         return "minecraft-{$this->id}-console-service";
     }
+
+    public function getRconSecretName(): string
+    {
+        return "minecraft-{$this->id}-rcon";
+    }
 }
