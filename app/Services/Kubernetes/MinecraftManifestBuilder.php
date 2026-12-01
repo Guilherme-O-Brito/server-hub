@@ -43,6 +43,23 @@ class MinecraftManifestBuilder
         ];
     }
 
+    public function rconSecret(MinecraftServer $minecraftServer, string $password): array
+    {
+        return [
+            'apiVersion' => 'v1',
+            'kind' => 'Secret',
+            'metadata' => [
+                'name' => $minecraftServer->getRconSecretName(),
+                'namespace' => 'games',
+                'labels' => $this->labels($minecraftServer)
+            ],
+            'type' => 'Opaque',
+            'stringData' => [
+                'password' => $password
+            ]
+        ];
+    }
+
     public function service(MinecraftServer $minecraftServer): array
     {
         return [
@@ -190,13 +207,8 @@ class MinecraftManifestBuilder
 
                                 'env' => [
                                     [
-                                        'name' => 'RCON_PASSWORD',
-                                        'valueFrom' => [
-                                            'secretKeyRef' => [
-                                                'name' => "minecraft-secret",
-                                                'key' => 'password',
-                                            ],
-                                        ],
+                                        'name' => 'RCON_PASSWORD_FILE',
+                                        'value' => '/run/secrets/rcon/password'
                                     ],
                                 ],
 
@@ -208,6 +220,11 @@ class MinecraftManifestBuilder
                                     [
                                         'name' => 'tmp',
                                         'mountPath' => '/tmp',
+                                    ],
+                                    [
+                                        'name' => 'rcon-secret',
+                                        'mountPath' => '/run/secrets/rcon',
+                                        'readOnly' => true
                                     ],
                                 ],
 
@@ -246,6 +263,13 @@ class MinecraftManifestBuilder
                                 'name' => 'tmp',
 
                                 'emptyDir' => new \stdClass(),
+                            ],
+
+                            [
+                                'name' => 'rcon-secret',
+                                'secret' => [
+                                    'secretName' => $minecraftServer->getRconSecretName()
+                                ]
                             ],
                         ],
                     ],
