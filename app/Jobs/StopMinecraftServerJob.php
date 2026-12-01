@@ -65,28 +65,15 @@ class StopMinecraftServerJob implements ShouldQueue, ShouldBeEncrypted
 
         [$server] = $context;
         
-        $provisioningService->stopMinecraftServer($server);
+        $deploymentGeneration = $provisioningService->stopMinecraftServer($server);
 
-        DB::transaction(function () {
-            $server = MinecraftServer::query()->lockForUpdate()->find($this->serverId);
-            
-            if (! $server || $server->status !== MinecraftServerStatus::Stopping || $server->operation_id !== $this->operationId) {
-                return;
-            }
-
-            $slot = ExecutionSlot::query()->lockForUpdate()->find($this->slotId);
-
-            if (! $slot || ! $slot->isAllocatedTo($server)) {
-                return;
-            }
-            
-            $slot->release($server);
-
-            $server->fill([
-                'last_error' => null
-            ]);
-            $server->updateStatus(MinecraftServerStatus::Stopped);
-        });
+        WaitForMinecraftServerStopJob::dispatch(
+            $this->serverId,
+            $this->slotId,
+            $this->operationId,
+            $deploymentGeneration,
+            now()->addSeconds(WaitForMinecraftServerStopJob::TIMEOUT_SECONDS)->timestamp
+        )->delay(now()->addSeconds(WaitForMinecraftServerStopJob::POLL_INTERVAL_SECONDS));
     }
 
     public function failed(\Throwable $exception): void

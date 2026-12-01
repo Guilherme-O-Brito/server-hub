@@ -50,6 +50,13 @@ class KubernetesClient
         return $this->handleResponse($response, $manifest);
     }
 
+    public function getDeployment(string $name): array
+    {
+        $response = $this->client()->get("{$this->baseUrl}/apis/apps/v1/namespaces/games/deployments/{$name}");
+
+        return $this->handleResponse($response, []);
+    }
+
     public function deleteDeployment(string $name): void
     {
         $response = $this->client()->delete("{$this->baseUrl}/apis/apps/v1/namespaces/games/deployments/{$name}");
@@ -109,6 +116,23 @@ class KubernetesClient
         $response = $this->client()->get("{$this->baseUrl}/api/v1/namespaces/games/pods/{$name}");
 
         return $this->handleResponse($response, []);
+    }
+
+    public function listPodsByLabelSelector(string $labelSelector): array
+    {
+        $response = $this->client()->get(
+            "{$this->baseUrl}/api/v1/namespaces/games/pods",
+            ['labelSelector' => $labelSelector]
+        );
+
+        $result = $this->handleResponse($response, []);
+        $items = $result['items'] ?? null;
+
+        if (! is_array($items)) {
+            throw new \RuntimeException('Kubernetes returned an invalid pod list.');
+        }
+
+        return $items;
     }
 
     public function createService(array $manifest): array
