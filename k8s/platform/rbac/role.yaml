@@ -26,10 +26,16 @@ rules:
       - create
       - get
       - delete
+  - apiGroups: [""]
+    resources:
+      - pods
+    verbs:
+      - list
   - apiGroups: ["apps"]
     resources:
       - deployments
     verbs:
       - create
+      - get
       - update
       - delete
