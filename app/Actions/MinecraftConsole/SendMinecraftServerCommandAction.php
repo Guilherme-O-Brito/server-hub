@@ -4,18 +4,12 @@ namespace App\Actions\MinecraftConsole;
 
 use App\enums\MinecraftServerStatus;
 use App\Exceptions\MinecraftServerStateException;
+use App\Jobs\SendMinecraftServerCommandJob;
 use App\Models\MinecraftServer;
-use App\Services\Minecraft\MinecraftRconService;
-use Exception;
 
 class SendMinecraftServerCommandAction {
 
-    public function __construct(
-        private MinecraftRconService $minecraftRconService,
-    )
-    {}
-
-    public function execute(MinecraftServer $server, string $command): string
+    public function execute(MinecraftServer $server, string $command): void
     {   
         $server->refresh();
         if ($server->status !== MinecraftServerStatus::Running) {
@@ -23,9 +17,7 @@ class SendMinecraftServerCommandAction {
                 'Minecraft server is not running.'
             );
         }
-        
-        $response = $this->minecraftRconService->execute($server, $command);
-        
-        return $response;
+
+        SendMinecraftServerCommandJob::dispatch($server->id, $command);
     }
 }

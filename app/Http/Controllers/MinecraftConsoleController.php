@@ -6,8 +6,7 @@ use App\Actions\MinecraftConsole\SendMinecraftServerCommandAction;
 use App\Exceptions\MinecraftServerStateException;
 use App\Http\Requests\MinecraftCommandRequest;
 use App\Models\MinecraftServer;
-use Exception;
-use Illuminate\Http\Request;
+use Throwable;
 
 class MinecraftConsoleController extends Controller
 {
@@ -18,14 +17,15 @@ class MinecraftConsoleController extends Controller
             abort(403);
         }
 
-        try{
-            $console_response = $action->execute($minecraftServer, $request->validated('command'));
+        try {
+            $action->execute($minecraftServer, $request->validated('command'));
         } catch (MinecraftServerStateException $e) {
             return response()->json(['message' => $e->getMessage()], $e->statusCode());
-        } catch (Exception $e) {
-            abort(502);
+        } catch (Throwable $e) {
+            report($e);
+            abort(503);
         }
 
-        return response()->json(['response' => $console_response]);
+        return response()->noContent(202);
     }
 }
