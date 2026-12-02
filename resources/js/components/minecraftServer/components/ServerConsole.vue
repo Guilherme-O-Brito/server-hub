@@ -4,17 +4,17 @@
             <div>
                 <h2 class="text-lg font-bold text-gray-900">Console</h2>
                 <p class="mt-1 text-sm text-gray-500">
-                    Logs e comandos do servidor em tempo real.
+                    Histórico local de comandos enviados. Respostas e logs em tempo real ainda não estão disponíveis.
                 </p>
             </div>
         </header>
 
         <div class="bg-gray-900 p-5 font-mono text-sm text-gray-200">
-            <div ref="consoleOutput" class="h-80 overflow-y-auto rounded-xl border border-gray-700 bg-gray-900 p-4" aria-live="polite" aria-label="Respostas dos comandos">
-                <div v-if="commandResults.length" class="space-y-4">
-                    <div v-for="(result, index) in commandResults" :key="index" class="whitespace-pre-wrap break-words">
+            <div ref="consoleOutput" class="h-80 overflow-y-auto rounded-xl border border-gray-700 bg-gray-900 p-4" aria-live="polite" aria-label="Histórico de comandos">
+                <div v-if="commandHistory.length" class="space-y-4">
+                    <div v-for="(result, index) in commandHistory" :key="index" class="whitespace-pre-wrap break-words">
                         <p class="text-green-400">&gt; {{ result.command }}</p>
-                        <p :class="result.isError ? 'mt-1 text-red-300' : 'mt-1 text-gray-200'">{{ result.response }}</p>
+                        <p v-if="result.errorMessage" class="mt-1 text-red-300">{{ result.errorMessage }}</p>
                     </div>
                 </div>
                 <div v-else class="flex h-full items-center justify-center">
@@ -75,7 +75,7 @@ const props = defineProps({
 });
 
 const command = ref('');
-const commandResults = ref([]);
+const commandHistory = ref([]);
 const isSending = ref(false);
 const consoleOutput = ref(null);
 const isRunning = computed(() => props.status === 'running');
@@ -90,7 +90,7 @@ const scrollConsoleToBottom = async () => {
 
 const consoleMessage = computed(() => (
     props.status === 'running'
-        ? 'A integração de logs em tempo real ainda não está disponível.'
+        ? 'Os comandos aceitos aparecerão aqui. Respostas e logs em tempo real ainda não estão disponíveis.'
         : 'O console fica disponível quando o servidor está em execução.'
 ));
 
@@ -125,8 +125,12 @@ const getErrorMessage = (error) => {
         return 'Limite de comandos atingido. Aguarde um instante e tente novamente.';
     }
 
-    if (status === 502) {
-        return 'Não foi possível conectar ao console RCON do servidor.';
+    if (status === 404) {
+        return 'O servidor não foi encontrado.';
+    }
+
+    if (status === 503) {
+        return 'Não foi possível enfileirar o comando agora. Tente novamente.';
     }
 
     return response?.message ?? 'Não foi possível enviar o comando.';
@@ -143,18 +147,21 @@ const submitCommand = async () => {
 
     try {
         const response = await sendMinecraftServerCommand(props.serverId, submittedCommand);
-        commandResults.value.push({
+
+        if (response.status !== 202) {
+            throw new Error('A resposta da requisição não confirmou o recebimento do comando.');
+        }
+
+        commandHistory.value.push({
             command: submittedCommand,
-            response: response.data?.response ?? 'Comando enviado sem resposta.',
-            isError: false,
+            errorMessage: null,
         });
         await scrollConsoleToBottom();
         command.value = '';
     } catch (error) {
-        commandResults.value.push({
+        commandHistory.value.push({
             command: submittedCommand,
-            response: getErrorMessage(error),
-            isError: true,
+            errorMessage: getErrorMessage(error),
         });
         await scrollConsoleToBottom();
     } finally {
