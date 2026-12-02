@@ -3,9 +3,9 @@
 namespace App\Services\Minecraft;
 
 use App\Models\MinecraftServer;
-use Exception;
-use League\Config\Exception\InvalidConfigurationException;
+use Illuminate\Support\Facades\Log;
 use xPaw\SourceQuery\SourceQuery;
+use Throwable;
 
 class MinecraftRconService
 {   
@@ -24,6 +24,13 @@ class MinecraftRconService
             $client->SetRconPassword($password);
 
             return $client->Rcon($command);
+        } catch (Throwable $exception) {
+            Log::error('Minecraft RCON command failed.', [
+                'minecraft_server_id' => $minecraftServer->id,
+                'exception' => $exception->getMessage(),
+            ]);
+
+            throw $exception;
         } finally {
             $client->Disconnect();
         }
