@@ -27,6 +27,7 @@ class MinecraftConsoleConnectionManager
      * @var array<int, array{
      *     cancellation: DeferredCancellation,
      *     future: Future,
+     *     password: string|null,
      *     restart: bool
      * }>
      */
@@ -35,7 +36,8 @@ class MinecraftConsoleConnectionManager
     private bool $shuttingDown = false;
 
     public function __construct(
-        private MinecraftConsoleService $console
+        private MinecraftConsoleService $console,
+        private MinecraftRconCredentialService $minecraftRconCredentialService
     ) {}
 
     /**
@@ -123,6 +125,7 @@ class MinecraftConsoleConnectionManager
         $this->sessions[$serverId] = [
             'cancellation' => $controller,
             'future' => $future,
+            'password' => null,
             'restart' => false,
         ];
 
@@ -169,9 +172,16 @@ class MinecraftConsoleConnectionManager
                     return;
                 }
 
+                $host = "{$server->getServiceName()}.games.svc.cluster.local";
+                $password = $this->sessions[$serverId]['password'] ??= $this->minecraftRconCredentialService->readRconSecret($server);
+
                 $cancellation->throwIfRequested();
 
-                $connection = $this->console->connect($server, $cancellation);
+                $connection = $this->console->connect(
+                    $host,
+                    $password,
+                    $cancellation
+                );
 
                 $cancellation->throwIfRequested();
 

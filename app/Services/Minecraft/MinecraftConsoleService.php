@@ -8,27 +8,24 @@ use Amp\TimeoutCancellation;
 use Amp\Websocket\Client\WebsocketConnection;
 use Amp\Websocket\Client\WebsocketHandshake;
 use Amp\Websocket\WebsocketMessage;
-use App\Models\MinecraftServer;
 use InvalidArgumentException;
 use RuntimeException;
+use SensitiveParameter;
 use UnexpectedValueException;
 
 use function Amp\Websocket\Client\connect;
 
 class MinecraftConsoleService
 {
-    public function __construct(
-        protected MinecraftRconCredentialService $minecraftRconCredentialService
-    ) {}
-
     /**
      * Establishes an authenticated connection to the console.
      */
-    public function connect(MinecraftServer $minecraftServer, ?Cancellation $cancellation = null): WebsocketConnection 
+    public function connect(
+        string $host,
+        #[SensitiveParameter] string $password,
+        ?Cancellation $cancellation = null
+    ): WebsocketConnection
     {
-        $host = "{$minecraftServer->getServiceName()}.games.svc.cluster.local";
-        $password = $this->minecraftRconCredentialService->readRconSecret($minecraftServer);
-
         if (! preg_match(
             '/\A[!#$%&\'*+\-.^_`|~0-9A-Za-z]+\z/',
             $password
@@ -67,9 +64,10 @@ class MinecraftConsoleService
      *
      * @return string[]
      */
-    public function getHistory(MinecraftServer $minecraftServer): array 
-    {
-        $connection = $this->connect($minecraftServer);
+    public function getHistory(string $host,
+        #[SensitiveParameter] string $password
+    ): array {
+        $connection = $this->connect($host, $password);
 
         try {
             $timeout = new TimeoutCancellation(
