@@ -5,4 +5,6 @@ return [
     'console_port' => 25576,
     'connect_timeout' => 5,
     'history_timeout' => 5,
+    'reconnect_max_delay' => 30,
+    'reconnect_initial_delay' => 2,
 ];
