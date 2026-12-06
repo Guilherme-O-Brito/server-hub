@@ -3,6 +3,7 @@
 namespace App\Services\Minecraft;
 
 use App\enums\MinecraftServerStatus;
+use App\Events\MinecraftConsoleOutput;
 use App\Models\MinecraftServer;
 use Amp\CancelledException;
 use Amp\DeferredCancellation;
@@ -270,11 +271,17 @@ class MinecraftConsoleConnectionManager
      */
     private function handleOutput(int $serverId, string $type, string $data): void 
     {
-        Log::debug('Received console message.', [
-            'server_id' => $serverId,
-            'type' => $type,
-            'bytes' => strlen($data),
-        ]);
+        try {
+            MinecraftConsoleOutput::dispatch($serverId, $type, $data);
+        } catch (Throwable $e) {
+            Log::warning(
+                'Failed to transmit Minecraft console log',
+                [
+                    'server_id' => $serverId,
+                    'exception' => $e::class
+                ]    
+            );
+        }
     }
 
     /**
