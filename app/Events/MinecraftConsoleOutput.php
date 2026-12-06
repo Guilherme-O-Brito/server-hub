@@ -20,7 +20,7 @@ class MinecraftConsoleOutput implements ShouldBroadcastNow
     {
         return [
             new PrivateChannel(
-                "servers.{$this->serverId}.console"
+                "servers.minecraft.{$this->serverId}.console"
             ),
         ];
     }
