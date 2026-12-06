@@ -7,4 +7,5 @@ return [
     'history_timeout' => 5,
     'reconnect_max_delay' => 30,
     'reconnect_initial_delay' => 2,
+    'redis_channel' => 'laravel:minecraft-console:control',
 ];
