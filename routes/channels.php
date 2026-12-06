@@ -15,3 +15,7 @@ Broadcast::channel('users.{userId}.servers', function (User $user, int $userId) 
 Broadcast::channel('servers.minecraft.{minecraftServer}', function (User $user, MinecraftServer $minecraftServer) {
     return $user->can('view', $minecraftServer);
 });
+
+Broadcast::channel('servers.minecraft.{minecraftServer}.console', function (User $user, MinecraftServer $minecraftServer) {
+    return $user->can('useConsole', $minecraftServer);    
+});
