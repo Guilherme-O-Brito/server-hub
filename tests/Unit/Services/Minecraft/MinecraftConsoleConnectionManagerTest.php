@@ -4,12 +4,13 @@ namespace Tests\Unit\Services\Minecraft;
 
 use Amp\Cancellation;
 use Amp\Websocket\Client\WebsocketConnection;
+use App\enums\MinecraftServerStatus;
+use App\Events\MinecraftConsoleOutput;
 use App\Models\MinecraftServer;
 use App\Models\User;
 use App\Services\Minecraft\MinecraftConsoleConnectionManager;
 use App\Services\Minecraft\MinecraftConsoleService;
 use App\Services\Minecraft\MinecraftRconCredentialService;
-use App\enums\MinecraftServerStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Tests\TestCase;
@@ -75,7 +76,7 @@ class MinecraftConsoleConnectionManagerTest extends TestCase
             });
         $console->expects($this->exactly(4))
             ->method('listen')
-            ->willReturnCallback(function (WebsocketConnection $connection) use (
+            ->willReturnCallback(function (WebsocketConnection $connection, callable $onOutput) use (
                 $connections,
                 &$listenAttempts,
                 &$manager
@@ -83,6 +84,10 @@ class MinecraftConsoleConnectionManagerTest extends TestCase
                 $serverId = array_search($connection, $connections, true);
                 $this->assertNotFalse($serverId);
                 $listenAttempts[$serverId]++;
+
+                if ($listenAttempts[$serverId] === 1) {
+                    $onOutput('stdout', "console output for server {$serverId}");
+                }
 
                 if ($listenAttempts[$serverId] === 2) {
                     MinecraftServer::query()
@@ -104,6 +109,19 @@ class MinecraftConsoleConnectionManagerTest extends TestCase
         $expectedAttempts = array_fill_keys(array_keys($hosts), 2);
         $this->assertSame($expectedAttempts, $connectAttempts);
         $this->assertSame($expectedAttempts, $listenAttempts);
+        Event::assertDispatchedTimes(MinecraftConsoleOutput::class, 2);
+        Event::assertDispatched(
+            MinecraftConsoleOutput::class,
+            fn (MinecraftConsoleOutput $event) => $event->serverId === $firstServer->id
+                && $event->type === 'stdout'
+                && $event->message === "console output for server {$firstServer->id}"
+        );
+        Event::assertDispatched(
+            MinecraftConsoleOutput::class,
+            fn (MinecraftConsoleOutput $event) => $event->serverId === $secondServer->id
+                && $event->type === 'stdout'
+                && $event->message === "console output for server {$secondServer->id}"
+        );
     }
 
     public function test_sync_does_not_start_a_session_for_a_stopped_server(): void
