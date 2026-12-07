@@ -5,6 +5,8 @@ namespace Tests\Unit\Actions;
 use App\Actions\DeleteMinecraftServerAction;
 use App\Exceptions\MinecraftServerStateException;
 use App\Events\MinecraftServerUpdated;
+use App\Events\MinecraftConsoleSyncRequested;
+use App\Events\MinecraftServerStatusChanged;
 use App\Jobs\DeleteMinecraftinfrastructureJob;
 use App\enums\MinecraftServerStatus;
 use App\Models\MinecraftServer;
@@ -36,7 +38,7 @@ class DeleteMinecraftServerActionTest extends TestCase
             'last_error' => 'previous error',
             'operation_id' => $this->operationId(4),
         ]);
-        Event::fake([MinecraftServerUpdated::class, \App\Events\MinecraftServerStatusChanged::class]);
+        Event::fake([MinecraftServerUpdated::class, MinecraftServerStatusChanged::class, MinecraftConsoleSyncRequested::class]);
 
         $action = new DeleteMinecraftServerAction();
 
@@ -62,12 +64,15 @@ class DeleteMinecraftServerActionTest extends TestCase
             return $event->server->is($minecraftServer)
                 && $event->server->status === MinecraftServerStatus::Deleting;
         });
+        Event::assertDispatched(MinecraftServerStatusChanged::class, fn (MinecraftServerStatusChanged $event) => $event->server->is($minecraftServer));
+        Event::assertDispatched(MinecraftConsoleSyncRequested::class, fn (MinecraftConsoleSyncRequested $event) => $event->serverId === $minecraftServer->id);
     }
 
     #[DataProvider('nonStoppedServerStatuses')]
     public function test_execute_accepts_non_stopped_servers_and_dispatches_job(?MinecraftServerStatus $status): void
     {
         Queue::fake();
+        Event::fake([MinecraftConsoleSyncRequested::class]);
 
         $owner = User::factory()->create();
 
@@ -97,6 +102,7 @@ class DeleteMinecraftServerActionTest extends TestCase
             return $job->serverId === $minecraftServer->id
                 && $job->operationId === $minecraftServer->operation_id;
         });
+        Event::assertDispatched(MinecraftConsoleSyncRequested::class, fn (MinecraftConsoleSyncRequested $event) => $event->serverId === $minecraftServer->id);
     }
 
     public function test_execute_rejects_server_already_being_deleted_without_changing_operation_id_or_dispatching_job(): void

@@ -141,6 +141,209 @@ class MinecraftConsoleConnectionManagerTest extends TestCase
         $this->assertSame(MinecraftServerStatus::Stopped, $server->refresh()->status);
     }
 
+    public function test_repeated_sync_and_sync_all_calls_do_not_open_duplicate_sessions(): void
+    {
+        Event::fake();
+
+        $server = $this->createServer(MinecraftServerStatus::Starting);
+        $connection = $this->createMock(WebsocketConnection::class);
+
+        $credentials = $this->createMock(MinecraftRconCredentialService::class);
+        $credentials->expects($this->once())
+            ->method('readRconSecret')
+            ->with($this->callback(fn (MinecraftServer $candidate) => $candidate->is($server)))
+            ->willReturn('server-password');
+
+        $console = $this->createMock(MinecraftConsoleService::class);
+        $console->expects($this->once())
+            ->method('connect')
+            ->with(
+                "{$server->getServiceName()}.games.svc.cluster.local",
+                'server-password',
+                $this->isInstanceOf(Cancellation::class)
+            )
+            ->willReturn($connection);
+        $console->expects($this->once())
+            ->method('listen')
+            ->willReturnCallback(function (WebsocketConnection $connection, callable $onOutput, Cancellation $cancellation): void {
+                \Amp\delay(30, cancellation: $cancellation);
+            });
+        $console->expects($this->once())
+            ->method('disconnect')
+            ->with($connection);
+
+        $manager = new MinecraftConsoleConnectionManager($console, $credentials);
+        $manager->sync($server->id);
+        $manager->sync($server->id);
+        $manager->syncAll();
+
+        \Amp\delay(0.01);
+        $manager->shutdown();
+    }
+
+    public function test_sync_all_disconnects_sessions_for_stopped_and_deleted_servers(): void
+    {
+        Event::fake();
+
+        $stoppedServer = $this->createServer();
+        $deletedServer = $this->createServer();
+        $connections = [
+            $this->createMock(WebsocketConnection::class),
+            $this->createMock(WebsocketConnection::class),
+        ];
+        $connectCalls = 0;
+
+        $credentials = $this->createMock(MinecraftRconCredentialService::class);
+        $credentials->expects($this->exactly(2))
+            ->method('readRconSecret')
+            ->willReturn('server-password');
+
+        $console = $this->createMock(MinecraftConsoleService::class);
+        $console->expects($this->exactly(2))
+            ->method('connect')
+            ->willReturnCallback(function () use (&$connectCalls, $connections): WebsocketConnection {
+                $connection = $connections[min($connectCalls, count($connections) - 1)];
+                $connectCalls++;
+
+                return $connection;
+            });
+        $console->expects($this->exactly(2))
+            ->method('listen')
+            ->willReturnCallback(function (WebsocketConnection $connection, callable $onOutput, Cancellation $cancellation): void {
+                \Amp\delay(30, cancellation: $cancellation);
+            });
+        $console->expects($this->exactly(2))
+            ->method('disconnect');
+
+        $manager = new MinecraftConsoleConnectionManager($console, $credentials);
+        $manager->syncAll();
+        \Amp\delay(0.01);
+
+        MinecraftServer::query()
+            ->whereKey($stoppedServer->id)
+            ->update(['status' => MinecraftServerStatus::Stopped]);
+        $deletedServer->delete();
+
+        $manager->syncAll();
+        \Amp\delay(0.01);
+        $manager->shutdown();
+
+        $this->assertSame(2, $connectCalls);
+        $this->assertDatabaseMissing('minecraft_servers', ['id' => $deletedServer->id]);
+    }
+
+    public function test_sync_restarts_a_cancelled_session_if_the_server_becomes_active_again(): void
+    {
+        Event::fake();
+
+        $server = $this->createServer();
+        $connections = [
+            $this->createMock(WebsocketConnection::class),
+            $this->createMock(WebsocketConnection::class),
+        ];
+        $connectCalls = 0;
+        $listenCalls = 0;
+        $activeListeners = 0;
+        $maxConcurrentListeners = 0;
+
+        $credentials = $this->createMock(MinecraftRconCredentialService::class);
+        $credentials->expects($this->exactly(2))
+            ->method('readRconSecret')
+            ->willReturn('server-password');
+
+        $console = $this->createMock(MinecraftConsoleService::class);
+        $console->expects($this->exactly(2))
+            ->method('connect')
+            ->willReturnCallback(function () use (&$connectCalls, $connections): WebsocketConnection {
+                $connection = $connections[min($connectCalls, count($connections) - 1)];
+                $connectCalls++;
+
+                return $connection;
+            });
+        $console->expects($this->exactly(2))
+            ->method('listen')
+            ->willReturnCallback(function (WebsocketConnection $connection, callable $onOutput, Cancellation $cancellation) use (
+                &$listenCalls,
+                &$activeListeners,
+                &$maxConcurrentListeners
+            ): void {
+                $listenCalls++;
+                $activeListeners++;
+                $maxConcurrentListeners = max($maxConcurrentListeners, $activeListeners);
+
+                try {
+                    \Amp\delay(30, cancellation: $cancellation);
+                } finally {
+                    $activeListeners--;
+                }
+            });
+        $console->expects($this->exactly(2))
+            ->method('disconnect');
+
+        $manager = new MinecraftConsoleConnectionManager($console, $credentials);
+        $manager->sync($server->id);
+        \Amp\delay(0.01);
+
+        MinecraftServer::query()
+            ->whereKey($server->id)
+            ->update(['status' => MinecraftServerStatus::Stopped]);
+        $manager->sync($server->id);
+
+        MinecraftServer::query()
+            ->whereKey($server->id)
+            ->update(['status' => MinecraftServerStatus::Running]);
+        $manager->sync($server->id);
+
+        \Amp\delay(0.01);
+        $manager->shutdown();
+
+        $this->assertSame(2, $connectCalls);
+        $this->assertSame(2, $listenCalls);
+        $this->assertSame(1, $maxConcurrentListeners);
+    }
+
+    public function test_shutdown_cancels_sessions_and_prevents_later_sync_calls_from_reconnecting(): void
+    {
+        Event::fake();
+
+        $server = $this->createServer();
+        $connection = $this->createMock(WebsocketConnection::class);
+        $connectCalls = 0;
+
+        $credentials = $this->createMock(MinecraftRconCredentialService::class);
+        $credentials->expects($this->once())
+            ->method('readRconSecret')
+            ->willReturn('server-password');
+
+        $console = $this->createMock(MinecraftConsoleService::class);
+        $console->expects($this->once())
+            ->method('connect')
+            ->willReturnCallback(function () use (&$connectCalls, $connection): WebsocketConnection {
+                $connectCalls++;
+
+                return $connection;
+            });
+        $console->expects($this->once())
+            ->method('listen')
+            ->willReturnCallback(function (WebsocketConnection $connection, callable $onOutput, Cancellation $cancellation): void {
+                \Amp\delay(30, cancellation: $cancellation);
+            });
+        $console->expects($this->once())
+            ->method('disconnect')
+            ->with($connection);
+
+        $manager = new MinecraftConsoleConnectionManager($console, $credentials);
+        $manager->sync($server->id);
+        \Amp\delay(0.01);
+        $manager->shutdown();
+
+        $manager->sync($server->id);
+        $manager->syncAll();
+        \Amp\delay(0.01);
+
+        $this->assertSame(1, $connectCalls);
+    }
+
     private function createServer(MinecraftServerStatus $status = MinecraftServerStatus::Running): MinecraftServer
     {
         $owner = User::factory()->create();

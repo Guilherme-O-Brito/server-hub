@@ -3,6 +3,7 @@
 namespace Tests\Unit\Jobs;
 
 use App\Events\MinecraftServerUpdated;
+use App\Events\MinecraftConsoleSyncRequested;
 use App\Jobs\StartMinecraftServerJob;
 use App\enums\MinecraftServerStatus;
 use App\enums\ExecutionSlotStatus;
@@ -22,7 +23,7 @@ class StartMinecraftServerJobTest extends TestCase
 
     public function test_handle_runs_current_operation_and_marks_server_running(): void
     {
-        Event::fake([MinecraftServerUpdated::class, \App\Events\MinecraftServerStatusChanged::class]);
+        Event::fake([MinecraftServerUpdated::class, \App\Events\MinecraftServerStatusChanged::class, MinecraftConsoleSyncRequested::class]);
 
         $minecraftServer = $this->createMinecraftServer([
             'last_error' => 'previous error',
@@ -49,6 +50,7 @@ class StartMinecraftServerJobTest extends TestCase
         $this->assertNull($minecraftServer->last_error);
         $this->assertTrue($executionSlot->isAllocatedTo($minecraftServer));
         Event::assertDispatched(MinecraftServerUpdated::class, fn (MinecraftServerUpdated $event) => $event->server->is($minecraftServer));
+        Event::assertDispatched(MinecraftConsoleSyncRequested::class, fn (MinecraftConsoleSyncRequested $event) => $event->serverId === $minecraftServer->id);
     }
 
     public function test_handle_ignores_stale_operation_id_without_calling_services(): void
@@ -103,6 +105,8 @@ class StartMinecraftServerJobTest extends TestCase
 
     public function test_handle_does_not_finalize_when_operation_is_superseded_during_start(): void
     {
+        Event::fake([MinecraftConsoleSyncRequested::class]);
+
         $minecraftServer = $this->createMinecraftServer(['operation_id' => $this->operationId(4)]);
         $executionSlot = ExecutionSlot::factory()->occupied($minecraftServer)->create();
         $service = $this->createMock(ProvisioningService::class);
@@ -141,7 +145,7 @@ class StartMinecraftServerJobTest extends TestCase
 
     public function test_failed_marks_current_start_as_failed_records_error_and_releases_its_slot(): void
     {
-        Event::fake([MinecraftServerUpdated::class, \App\Events\MinecraftServerStatusChanged::class, \App\Events\ExecutionSlotStatusChanged::class]);
+        Event::fake([MinecraftServerUpdated::class, \App\Events\MinecraftServerStatusChanged::class, \App\Events\ExecutionSlotStatusChanged::class, MinecraftConsoleSyncRequested::class]);
 
         $minecraftServer = $this->createMinecraftServer();
         $executionSlot = ExecutionSlot::factory()->occupied($minecraftServer)->create();
@@ -158,6 +162,7 @@ class StartMinecraftServerJobTest extends TestCase
         $this->assertNull($executionSlot->server_id);
         $this->assertNull($executionSlot->server_type);
         Event::assertDispatched(MinecraftServerUpdated::class, fn (MinecraftServerUpdated $event) => $event->server->is($minecraftServer));
+        Event::assertDispatched(MinecraftConsoleSyncRequested::class, fn (MinecraftConsoleSyncRequested $event) => $event->serverId === $minecraftServer->id);
     }
 
     public function test_failed_ignores_stale_job_without_releasing_slot(): void
@@ -184,7 +189,7 @@ class StartMinecraftServerJobTest extends TestCase
 
     public function test_failed_marks_current_start_failed_when_slot_no_longer_exists(): void
     {
-        Event::fake([MinecraftServerUpdated::class, \App\Events\MinecraftServerStatusChanged::class]);
+        Event::fake([MinecraftServerUpdated::class, \App\Events\MinecraftServerStatusChanged::class, MinecraftConsoleSyncRequested::class]);
 
         $minecraftServer = $this->createMinecraftServer();
 
@@ -196,6 +201,7 @@ class StartMinecraftServerJobTest extends TestCase
         $this->assertSame(MinecraftServerStatus::Failed, $minecraftServer->status);
         $this->assertSame('Missing slot failure', $minecraftServer->last_error);
         Event::assertDispatched(MinecraftServerUpdated::class, fn (MinecraftServerUpdated $event) => $event->server->is($minecraftServer));
+        Event::assertDispatched(MinecraftConsoleSyncRequested::class, fn (MinecraftConsoleSyncRequested $event) => $event->serverId === $minecraftServer->id);
     }
 
     public function test_failed_does_not_release_slot_when_server_no_longer_exists(): void

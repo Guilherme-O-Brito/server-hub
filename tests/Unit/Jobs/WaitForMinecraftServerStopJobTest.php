@@ -4,6 +4,8 @@ namespace Tests\Unit\Jobs;
 
 use App\Events\ExecutionSlotStatusChanged;
 use App\Events\MinecraftServerUpdated;
+use App\Events\MinecraftConsoleSyncRequested;
+use App\Events\MinecraftServerStatusChanged;
 use App\Jobs\WaitForMinecraftServerStopJob;
 use App\enums\ExecutionSlotStatus;
 use App\enums\MinecraftServerStatus;
@@ -58,7 +60,7 @@ class WaitForMinecraftServerStopJobTest extends TestCase
 
     public function test_handle_deletes_secret_and_finalizes_stop_after_pods_are_gone(): void
     {
-        Event::fake([MinecraftServerUpdated::class, ExecutionSlotStatusChanged::class, \App\Events\MinecraftServerStatusChanged::class]);
+        Event::fake([MinecraftServerUpdated::class, ExecutionSlotStatusChanged::class, MinecraftServerStatusChanged::class, MinecraftConsoleSyncRequested::class]);
 
         $server = $this->createMinecraftServer(['last_error' => 'old error']);
         $slot = ExecutionSlot::factory()->occupied($server)->create();
@@ -89,11 +91,12 @@ class WaitForMinecraftServerStopJobTest extends TestCase
         $this->assertNull($slot->server_type);
         Event::assertDispatched(ExecutionSlotStatusChanged::class, fn (ExecutionSlotStatusChanged $event) => $event->slot->is($slot) && $event->slot->status === ExecutionSlotStatus::Free);
         Event::assertDispatched(MinecraftServerUpdated::class, fn (MinecraftServerUpdated $event) => $event->server->is($server));
+        Event::assertDispatched(MinecraftConsoleSyncRequested::class, fn (MinecraftConsoleSyncRequested $event) => $event->serverId === $server->id);
     }
 
     public function test_handle_marks_stop_failed_after_timeout_and_keeps_secret_and_slot(): void
     {
-        Event::fake([MinecraftServerUpdated::class, \App\Events\MinecraftServerStatusChanged::class]);
+        Event::fake([MinecraftServerUpdated::class, MinecraftServerStatusChanged::class, MinecraftConsoleSyncRequested::class]);
         Queue::fake();
 
         $server = $this->createMinecraftServer();
@@ -118,6 +121,7 @@ class WaitForMinecraftServerStopJobTest extends TestCase
         $this->assertSame(MinecraftServerStatus::Failed, $server->status);
         $this->assertSame('Timed out waiting for the Minecraft pod to terminate.', $server->last_error);
         $this->assertTrue($slot->isAllocatedTo($server));
+        Event::assertDispatched(MinecraftConsoleSyncRequested::class, fn (MinecraftConsoleSyncRequested $event) => $event->serverId === $server->id);
         Queue::assertNothingPushed();
     }
 
@@ -146,7 +150,7 @@ class WaitForMinecraftServerStopJobTest extends TestCase
 
     public function test_failed_marks_current_operation_failed_and_keeps_slot_allocated(): void
     {
-        Event::fake([MinecraftServerUpdated::class, \App\Events\MinecraftServerStatusChanged::class]);
+        Event::fake([MinecraftServerUpdated::class, MinecraftServerStatusChanged::class, MinecraftConsoleSyncRequested::class]);
 
         $server = $this->createMinecraftServer();
         $slot = ExecutionSlot::factory()->occupied($server)->create();
@@ -163,6 +167,7 @@ class WaitForMinecraftServerStopJobTest extends TestCase
         $this->assertSame(MinecraftServerStatus::Failed, $server->status);
         $this->assertSame('Kubernetes polling failed', $server->last_error);
         $this->assertTrue($slot->refresh()->isAllocatedTo($server));
+        Event::assertDispatched(MinecraftConsoleSyncRequested::class, fn (MinecraftConsoleSyncRequested $event) => $event->serverId === $server->id);
     }
 
     public function test_middleware_uses_shared_lock_for_the_server(): void
