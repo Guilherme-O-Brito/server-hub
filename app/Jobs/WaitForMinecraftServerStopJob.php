@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\enums\MinecraftServerStatus;
+use App\Events\MinecraftConsoleSyncRequested;
 use App\Models\ExecutionSlot;
 use App\Models\MinecraftServer;
 use App\Services\Kubernetes\ProvisioningService;
@@ -27,8 +28,7 @@ class WaitForMinecraftServerStopJob implements ShouldQueue, ShouldBeEncrypted
         public int $deploymentGeneration,
         public int $deadlineTimestamp
     )
-    {
-    }
+    {}
 
     public function middleware(): array
     {
@@ -102,6 +102,8 @@ class WaitForMinecraftServerStopJob implements ShouldQueue, ShouldBeEncrypted
             $slot->release($server);
             $server->fill(['last_error' => null]);
             $server->updateStatus(MinecraftServerStatus::Stopped);
+            
+            MinecraftConsoleSyncRequested::dispatch($server->id);
         });
     }
 
@@ -116,6 +118,7 @@ class WaitForMinecraftServerStopJob implements ShouldQueue, ShouldBeEncrypted
 
             $server->last_error = $message;
             $server->updateStatus(MinecraftServerStatus::Failed);
+            MinecraftConsoleSyncRequested::dispatch($server->id);
         });
     }
 

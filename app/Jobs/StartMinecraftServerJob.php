@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\enums\MinecraftServerStatus;
+use App\Events\MinecraftConsoleSyncRequested;
 use App\Models\ExecutionSlot;
 use App\Models\MinecraftServer;
 use App\Services\Kubernetes\ProvisioningService;
@@ -67,6 +68,7 @@ class StartMinecraftServerJob implements ShouldQueue, ShouldBeEncrypted
 
         $provisioningService->updateExecutionSlotService($slot);
         $provisioningService->startMinecraftServer($server);
+        MinecraftConsoleSyncRequested::dispatch($server->id);
 
         DB::transaction(function () {
             $server = MinecraftServer::query()->lockForUpdate()->find($this->serverId);
@@ -113,6 +115,8 @@ class StartMinecraftServerJob implements ShouldQueue, ShouldBeEncrypted
 
             $server->last_error = $exception->getMessage();
             $server->updateStatus(MinecraftServerStatus::Failed);
+
+            MinecraftConsoleSyncRequested::dispatch($server->id);
         });
     }
 }

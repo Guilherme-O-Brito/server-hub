@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Events\MinecraftConsoleSyncRequested;
 use App\Exceptions\MinecraftServerStateException;
 use App\Jobs\DeleteMinecraftinfrastructureJob;
 use App\enums\MinecraftServerStatus;
@@ -30,6 +31,8 @@ class DeleteMinecraftServerAction
                 'last_error' => null
             ]);
             $server->updateStatus(MinecraftServerStatus::Deleting);
+
+            MinecraftConsoleSyncRequested::dispatch($server->id);
 
             DB::afterCommit(function () use ($server, $operationId) {
                 DeleteMinecraftinfrastructureJob::dispatch($server->id, $operationId);
