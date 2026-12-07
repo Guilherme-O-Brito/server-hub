@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Events\MinecraftConsoleSyncRequested;
 use App\Exceptions\MinecraftServerStateException;
 use App\Jobs\StopMinecraftServerJob;
 use App\enums\MinecraftServerStatus;
@@ -41,6 +42,8 @@ class StopMinecraftServerAction
                 'last_error' => null
             ]);
             $server->updateStatus(MinecraftServerStatus::Stopping);
+
+            MinecraftConsoleSyncRequested::dispatch($server->id);
 
             DB::afterCommit(function () use ($server, $slot, $operationId){
                 StopMinecraftServerJob::dispatch($server->id, $slot->id, $operationId);
