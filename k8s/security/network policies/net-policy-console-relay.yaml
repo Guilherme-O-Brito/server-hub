@@ -17,6 +17,14 @@ spec:
   ingress: []
 
   egress:
+    # Kubernetes API (k3s default kubernetes.default ClusterIP)
+    - to:
+        - ipBlock:
+            cidr: 10.43.0.1/32
+      ports:
+        - protocol: TCP
+          port: 443
+
     # MariaDB
     - to:
         - podSelector:
