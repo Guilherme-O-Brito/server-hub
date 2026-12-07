@@ -46,6 +46,8 @@ spec:
               mountPath: /app/bootstrap/cache
             - name: tmp
               mountPath: /tmp
+            - name: laravel-data
+              mountPath: /app/storage
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -56,6 +58,9 @@ spec:
               type: RuntimeDefault
 
       volumes:
+        - name: laravel-data
+          persistentVolumeClaim:
+            claimName: laravel-data-claim
         - name: bootstrap-cache
           emptyDir: {}
         - name: tmp
