@@ -72,6 +72,7 @@ Route::prefix('/servers')->group(function () {
         // index minecraft versions
         Route::get('/version', [MinecraftVersionController::class, 'index'])->name('index.minecraftVersion');
         // minecraft console routes
+        Route::get('/{minecraftServer}/console/history', [MinecraftConsoleController::class, 'history'])->whereNumber('minecraftServer')->name('history.minecraftServer.console');
         Route::post('/{minecraftServer}/console/commands', [MinecraftConsoleController::class, 'sendCommand'])->name('command.minecraftServer.console')->middleware('throttle:console-commands');
         
     });
