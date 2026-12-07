@@ -28,6 +28,10 @@ spec:
         - podSelector:
             matchLabels:
               app: laravel-worker
+        
+        - podSelector:
+            matchLabels:
+              app: minecraft-console-relay
 
       ports:
         - protocol: TCP

@@ -1,0 +1,62 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: minecraft-console-relay
+  namespace: server-hub
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: minecraft-console-relay
+  template:
+    metadata:
+      labels:
+        app: minecraft-console-relay
+    spec:
+      serviceAccountName: minecraft-console-relay
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 33
+        runAsGroup: 33
+        fsGroup: 33
+        fsGroupChangePolicy: "OnRootMismatch"
+
+      containers:
+        - name: minecraft-console-relay
+          image: ghcr.io/guilherme-o-brito/server-hub:latest
+          command:
+            - php
+          args:
+            - artisan
+            - minecraft:console-relay
+          envFrom:
+            - configMapRef:
+                name: laravel-env
+            - secretRef:
+                name: laravel-secret
+            - secretRef:
+                name: reverb-secret
+          env:
+            - name: LOG_CHANNEL
+              value: stderr
+          volumeMounts:
+            - name: bootstrap-cache
+              mountPath: /app/bootstrap/cache
+            - name: tmp
+              mountPath: /tmp
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+
+      volumes:
+        - name: bootstrap-cache
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}

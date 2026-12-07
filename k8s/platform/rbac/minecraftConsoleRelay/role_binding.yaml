@@ -1,0 +1,15 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: minecraft-console-relay
+  namespace: games
+
+subjects:
+  - kind: ServiceAccount
+    name: minecraft-console-relay
+    namespace: server-hub
+
+roleRef:
+  kind: Role
+  name: minecraft-console-relay
+  apiGroup: rbac.authorization.k8s.io

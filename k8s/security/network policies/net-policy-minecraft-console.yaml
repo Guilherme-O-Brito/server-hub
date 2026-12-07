@@ -24,6 +24,7 @@ spec:
                 values:
                   - laravel
                   - laravel-worker
+                  - minecraft-console-relay
 
       ports:
         - protocol: TCP
@@ -31,7 +32,7 @@ spec:
         - protocol: TCP
           port: 25576
 
-    # Preserva a entrada de jogadores pelo Service NodePort dos execution slots.
+    # Preserves player entry via the Service NodePort for execution slots.
     - ports:
         - protocol: TCP
           port: 25565
