@@ -4,17 +4,22 @@
             <div>
                 <h2 class="text-lg font-bold text-gray-900">Console</h2>
                 <p class="mt-1 text-sm text-gray-500">
-                    Histórico local de comandos enviados. Respostas e logs em tempo real ainda não estão disponíveis.
+                    Comandos enviados e logs do servidor em tempo real.
                 </p>
             </div>
         </header>
 
         <div class="bg-gray-900 p-5 font-mono text-sm text-gray-200">
-            <div ref="consoleOutput" class="h-80 overflow-y-auto rounded-xl border border-gray-700 bg-gray-900 p-4" aria-live="polite" aria-label="Histórico de comandos">
-                <div v-if="commandHistory.length" class="space-y-4">
-                    <div v-for="(result, index) in commandHistory" :key="index" class="whitespace-pre-wrap break-words">
-                        <p class="text-green-400">&gt; {{ result.command }}</p>
-                        <p v-if="result.errorMessage" class="mt-1 text-red-300">{{ result.errorMessage }}</p>
+            <div ref="consoleOutput" class="h-80 overflow-y-auto rounded-xl border border-gray-700 bg-gray-900 p-4" aria-live="polite" aria-label="Histórico do console">
+                <div v-if="consoleEntries.length" class="space-y-4">
+                    <div v-for="(entry, index) in consoleEntries" :key="index" class="whitespace-pre-wrap break-words">
+                        <template v-if="entry.kind === 'command'">
+                            <p class="text-green-400">&gt; {{ entry.command }}</p>
+                            <p v-if="entry.errorMessage" class="mt-1 text-red-300">{{ entry.errorMessage }}</p>
+                        </template>
+                        <p v-else :class="entry.type === 'stderr' ? 'text-red-300' : 'text-gray-200'">
+                            {{ entry.message }}
+                        </p>
                     </div>
                 </div>
                 <div v-else class="flex h-full items-center justify-center">
@@ -60,8 +65,11 @@
 </template>
 
 <script setup>
-import { computed, nextTick, ref } from 'vue';
-import { sendMinecraftServerCommand } from '../services/minecraftServerService';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import {
+    fetchMinecraftServerConsoleHistory,
+    sendMinecraftServerCommand,
+} from '../services/minecraftServerService';
 
 const props = defineProps({
     serverId: {
@@ -75,10 +83,16 @@ const props = defineProps({
 });
 
 const command = ref('');
-const commandHistory = ref([]);
+const consoleEntries = ref([]);
 const isSending = ref(false);
 const consoleOutput = ref(null);
 const isRunning = computed(() => props.status === 'running');
+let channelName = null;
+let historyLoadedForServer = null;
+let historyLoadingForServer = null;
+let historyRequestId = 0;
+let isLoadingHistory = false;
+let pendingLiveEntries = [];
 
 const scrollConsoleToBottom = async () => {
     await nextTick();
@@ -90,9 +104,119 @@ const scrollConsoleToBottom = async () => {
 
 const consoleMessage = computed(() => (
     props.status === 'running'
-        ? 'Os comandos aceitos aparecerão aqui. Respostas e logs em tempo real ainda não estão disponíveis.'
+        ? 'Aguardando comandos e logs do servidor.'
         : 'O console fica disponível quando o servidor está em execução.'
 ));
+
+const appendConsoleEntry = (entry) => {
+    if (isLoadingHistory) {
+        pendingLiveEntries.push(entry);
+        return;
+    }
+
+    consoleEntries.value.push(entry);
+    void scrollConsoleToBottom();
+};
+
+const handleConsoleOutput = (payload = {}) => {
+    if (
+        Number(payload.server_id) !== Number(props.serverId)
+        || !['stdout', 'stderr'].includes(payload.type)
+        || typeof payload.message !== 'string'
+    ) {
+        return;
+    }
+
+    appendConsoleEntry({
+        kind: 'output',
+        type: payload.type,
+        message: payload.message,
+    });
+};
+
+const loadConsoleHistory = async (serverId) => {
+    if (Number(historyLoadedForServer) === Number(serverId) || Number(historyLoadingForServer) === Number(serverId)) {
+        return;
+    }
+
+    const requestId = ++historyRequestId;
+    historyLoadingForServer = serverId;
+    isLoadingHistory = true;
+    pendingLiveEntries = [...consoleEntries.value];
+
+    try {
+        const history = await fetchMinecraftServerConsoleHistory(serverId);
+
+        if (requestId !== historyRequestId || Number(serverId) !== Number(props.serverId)) {
+            return;
+        }
+
+        consoleEntries.value = [
+            ...history.map((message) => ({
+                kind: 'output',
+                type: 'stdout',
+                message,
+            })),
+            ...pendingLiveEntries,
+        ];
+        historyLoadedForServer = serverId;
+        await scrollConsoleToBottom();
+    } catch {
+        if (requestId === historyRequestId && Number(serverId) === Number(props.serverId)) {
+            consoleEntries.value = [...pendingLiveEntries];
+        }
+    } finally {
+        if (requestId === historyRequestId) {
+            isLoadingHistory = false;
+            historyLoadingForServer = null;
+            pendingLiveEntries = [];
+        }
+    }
+};
+
+watch(
+    () => props.serverId,
+    (serverId, previousServerId) => {
+        if (channelName) {
+            window.Echo.leave(channelName);
+        }
+
+        if (previousServerId !== undefined) {
+            historyRequestId += 1;
+            isLoadingHistory = false;
+            historyLoadingForServer = null;
+            pendingLiveEntries = [];
+            consoleEntries.value = [];
+            historyLoadedForServer = null;
+        }
+
+        channelName = `servers.minecraft.${serverId}.console`;
+        window.Echo
+            .private(channelName)
+            .listen('.minecraft.console.output', handleConsoleOutput);
+    },
+    { immediate: true },
+);
+
+watch(
+    () => [props.serverId, props.status],
+    ([serverId, status]) => {
+        if (
+            ['starting', 'running'].includes(status)
+            && Number(historyLoadedForServer) !== Number(serverId)
+        ) {
+            void loadConsoleHistory(serverId);
+        }
+    },
+    { immediate: true },
+);
+
+onBeforeUnmount(() => {
+    if (channelName) {
+        window.Echo.leave(channelName);
+        channelName = null;
+    }
+});
 
 const commandPlaceholder = computed(() => (
     isRunning.value
@@ -152,19 +276,21 @@ const submitCommand = async () => {
             throw new Error('A resposta da requisição não confirmou o recebimento do comando.');
         }
 
-        commandHistory.value.push({
+        appendConsoleEntry({
+            kind: 'command',
             command: submittedCommand,
             errorMessage: null,
         });
         await scrollConsoleToBottom();
-        command.value = '';
     } catch (error) {
-        commandHistory.value.push({
+        appendConsoleEntry({
+            kind: 'command',
             command: submittedCommand,
             errorMessage: getErrorMessage(error),
         });
         await scrollConsoleToBottom();
     } finally {
+        command.value = '';
         isSending.value = false;
     }
 };

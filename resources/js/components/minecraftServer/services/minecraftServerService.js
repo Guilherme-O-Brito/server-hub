@@ -119,6 +119,17 @@ export const sendMinecraftServerCommand = (serverId, command) => axios.post(
     { command },
 );
 
+export const fetchMinecraftServerConsoleHistory = async (serverId) => {
+    const response = await axios.get(
+        route(
+            'history.minecraftServer.console',
+            { minecraftServer: serverId },
+        ),
+    );
+
+    return Array.isArray(response.data) ? response.data : [];
+};
+
 export const fetchWhitelist = async (serverId) => {
     const response = await axios.get(
         route(
