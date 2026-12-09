@@ -123,6 +123,7 @@ class MinecraftManifestBuilder
                 'SIMULATION_DISTANCE' => '12',
                 'VIEW_DISTANCE' => '32',
                 'ENABLE_WHITELIST' => 'true',
+                'OVERRIDE_WHITELIST' => 'true',
                 'WHITELIST' => $minecraftServer->whitelist()->pluck('nickname')->implode(','),
                 'OPS' => $minecraftServer->operators()->pluck('nickname')->implode(','),
                 'PREVENT_PROXY_CONNECTIONS' => 'false',
