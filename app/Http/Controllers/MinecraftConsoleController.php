@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Actions\MinecraftConsole\SendMinecraftServerCommandAction;
+use App\enums\MinecraftServerStatus;
 use App\Exceptions\MinecraftServerStateException;
 use App\Http\Requests\MinecraftCommandRequest;
 use App\Models\MinecraftServer;
@@ -18,6 +19,13 @@ class MinecraftConsoleController extends Controller
     {
         if ($request->user()->cannot('useConsole', $minecraftServer)) {
             abort(403);
+        }
+
+        $minecraftServer->refresh();
+        if ($minecraftServer->status !== MinecraftServerStatus::Running) {
+            return response()->json([
+                'message' => 'Minecraft server is not running.',
+            ], 409);
         }
 
         try {
