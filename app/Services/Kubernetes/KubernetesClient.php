@@ -8,12 +8,10 @@ use Log;
 class KubernetesClient
 {
     protected string $baseUrl;
-    protected string $token;
-
+    protected ?string $token = null;
     public function __construct()
     {
         $this->baseUrl = 'https://kubernetes.default.svc';
-        $this->token = trim(file_get_contents('/var/run/secrets/kubernetes.io/serviceaccount/token'));
     }
 
     protected function handleResponse($response, array $manifest): array
@@ -33,6 +31,7 @@ class KubernetesClient
 
     protected function client()
     {
+        $this->token ??= trim(file_get_contents('/var/run/secrets/kubernetes.io/serviceaccount/token'));
         return Http::withToken($this->token)->withoutVerifying();
     }
 
