@@ -411,6 +411,35 @@ class ProvisioningServiceTest extends TestCase
         $this->assertSame(ExecutionSlotStatus::Allocated, $executionSlot->status);
     }
 
+    public function test_update_execution_slot_points_free_slot_service_to_no_allocated_selector(): void
+    {
+        $executionSlot = ExecutionSlot::factory()->create([
+            'slot_number' => 1,
+            'external_port' => 30000,
+            'service_name' => 'server-service-1',
+            'status' => ExecutionSlotStatus::Free,
+        ]);
+
+        $minecraftBuilder = $this->createMock(MinecraftManifestBuilder::class);
+        $credentials = $this->createMock(MinecraftRconCredentialService::class);
+        $client = $this->createMock(KubernetesClient::class);
+        $client->expects($this->once())
+            ->method('updateService')
+            ->with(
+                'server-service-1',
+                $this->callback(fn (array $manifest): bool => $manifest['spec']['selector'] === ['app' => 'no-allocated'])
+            );
+
+        $service = new ProvisioningService(
+            $credentials,
+            $minecraftBuilder,
+            new ExecutionSlotManifestBuilder(),
+            $client
+        );
+
+        $service->updateExecutionSlotService($executionSlot);
+    }
+
     public function test_delete_execution_slot_uses_delete_service_call(): void
     {
         $executionSlot = ExecutionSlot::factory()->create([

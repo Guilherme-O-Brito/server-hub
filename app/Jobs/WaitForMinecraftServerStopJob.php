@@ -86,7 +86,7 @@ class WaitForMinecraftServerStopJob implements ShouldQueue, ShouldBeEncrypted
 
         $provisioningService->deleteMinecraftRconSecret($server);
 
-        DB::transaction(function () {
+        DB::transaction(function () use ($provisioningService){
             $server = MinecraftServer::query()->lockForUpdate()->find($this->serverId);
 
             if (! $server || $server->status !== MinecraftServerStatus::Stopping || $server->operation_id !== $this->operationId) {
@@ -104,6 +104,10 @@ class WaitForMinecraftServerStopJob implements ShouldQueue, ShouldBeEncrypted
             $server->updateStatus(MinecraftServerStatus::Stopped);
             
             MinecraftConsoleSyncRequested::dispatch($server->id);
+
+            DB::afterCommit(function () use ($provisioningService, $slot) {
+                $provisioningService->updateExecutionSlotService($slot);
+            });
         });
     }
 

@@ -67,6 +67,6 @@ class ExecutionSlotManifestBuilderTest extends TestCase
 
         $service = $builder->service($executionSlot);
 
-        $this->assertSame('no-allocated', $service['spec']['selector']['app']);
+        $this->assertSame(['app' => 'no-allocated'], $service['spec']['selector']);
     }
 }

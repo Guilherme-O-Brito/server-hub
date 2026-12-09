@@ -36,6 +36,7 @@ class WaitForMinecraftServerStopJobTest extends TestCase
             ->with($this->callback(fn (MinecraftServer $candidate) => $candidate->is($server)), 17)
             ->willReturn(false);
         $service->expects($this->never())->method('deleteMinecraftRconSecret');
+        $service->expects($this->never())->method('updateExecutionSlotService');
 
         (new WaitForMinecraftServerStopJob(
             $server->id,
@@ -72,6 +73,16 @@ class WaitForMinecraftServerStopJobTest extends TestCase
         $service->expects($this->once())
             ->method('deleteMinecraftRconSecret')
             ->with($this->callback(fn (MinecraftServer $candidate) => $candidate->is($server)));
+        $service->expects($this->once())
+            ->method('updateExecutionSlotService')
+            ->with($this->callback(function (ExecutionSlot $updatedSlot) use ($slot): bool {
+                $this->assertTrue($updatedSlot->is($slot));
+                $this->assertSame(ExecutionSlotStatus::Free, $updatedSlot->status);
+                $this->assertNull($updatedSlot->server_id);
+                $this->assertNull($updatedSlot->server_type);
+
+                return true;
+            }));
 
         (new WaitForMinecraftServerStopJob(
             $server->id,
@@ -106,6 +117,7 @@ class WaitForMinecraftServerStopJobTest extends TestCase
             ->method('isMinecraftServerStopped')
             ->willReturn(false);
         $service->expects($this->never())->method('deleteMinecraftRconSecret');
+        $service->expects($this->never())->method('updateExecutionSlotService');
 
         (new WaitForMinecraftServerStopJob(
             $server->id,
@@ -134,6 +146,7 @@ class WaitForMinecraftServerStopJobTest extends TestCase
         $service = $this->createMock(ProvisioningService::class);
         $service->expects($this->never())->method('isMinecraftServerStopped');
         $service->expects($this->never())->method('deleteMinecraftRconSecret');
+        $service->expects($this->never())->method('updateExecutionSlotService');
 
         (new WaitForMinecraftServerStopJob(
             $server->id,
