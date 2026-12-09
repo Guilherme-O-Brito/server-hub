@@ -35,6 +35,14 @@ class MinecraftManifestBuilderTest extends TestCase
             'nickname' => 'Alex_02',
         ]);
 
+        $minecraftServer->operators()->create([
+            'nickname' => 'Admin_01',
+        ]);
+
+        $minecraftServer->operators()->create([
+            'nickname' => 'Admin_02',
+        ]);
+
         $builder = new MinecraftManifestBuilder();
 
         $pvc = $builder->pvc($minecraftServer);
@@ -68,7 +76,8 @@ class MinecraftManifestBuilderTest extends TestCase
         $this->assertSame('false', $configMap['data']['FORCE_GAMEMODE']);
         $this->assertSame('true', $configMap['data']['ALLOW_FLIGHT']);
         $this->assertSame('Steve_01,Alex_02', $configMap['data']['WHITELIST']);
-        $this->assertSame(28, count($configMap['data']));
+        $this->assertSame('Admin_01,Admin_02', $configMap['data']['OPS']);
+        $this->assertSame(29, count($configMap['data']));
         $this->assertSame([
             'ENABLE_RCON' => 'true',
             'RCON_PORT' => '25575',
