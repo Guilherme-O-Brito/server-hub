@@ -5,6 +5,7 @@ namespace Tests\Unit\Jobs;
 use App\Events\MinecraftServerUpdated;
 use App\Events\MinecraftConsoleSyncRequested;
 use App\Jobs\StartMinecraftServerJob;
+use App\Jobs\WaitForMinecraftServerStartJob;
 use App\enums\MinecraftServerStatus;
 use App\enums\ExecutionSlotStatus;
 use App\Models\ExecutionSlot;
@@ -14,6 +15,7 @@ use App\Services\Kubernetes\ProvisioningService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -21,8 +23,9 @@ class StartMinecraftServerJobTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_handle_runs_current_operation_and_marks_server_running(): void
+    public function test_handle_starts_current_operation_and_waits_for_readiness(): void
     {
+        Queue::fake();
         Event::fake([MinecraftServerUpdated::class, \App\Events\MinecraftServerStatusChanged::class, MinecraftConsoleSyncRequested::class]);
 
         $minecraftServer = $this->createMinecraftServer([
@@ -37,7 +40,8 @@ class StartMinecraftServerJobTest extends TestCase
             ->with($this->callback(fn (ExecutionSlot $slot) => $slot->is($executionSlot)));
         $service->expects($this->once())
             ->method('startMinecraftServer')
-            ->with($this->callback(fn (MinecraftServer $server) => $server->is($minecraftServer)));
+            ->with($this->callback(fn (MinecraftServer $server) => $server->is($minecraftServer)))
+            ->willReturn(9);
 
         (new StartMinecraftServerJob($minecraftServer->id, $executionSlot->id, $this->operationId(4)))
             ->handle($service);
@@ -45,11 +49,16 @@ class StartMinecraftServerJobTest extends TestCase
         $minecraftServer->refresh();
         $executionSlot->refresh();
 
-        $this->assertSame(MinecraftServerStatus::Running, $minecraftServer->status);
+        $this->assertSame(MinecraftServerStatus::Starting, $minecraftServer->status);
         $this->assertSame($this->operationId(4), $minecraftServer->operation_id);
-        $this->assertNull($minecraftServer->last_error);
+        $this->assertSame('previous error', $minecraftServer->last_error);
         $this->assertTrue($executionSlot->isAllocatedTo($minecraftServer));
-        Event::assertDispatched(MinecraftServerUpdated::class, fn (MinecraftServerUpdated $event) => $event->server->is($minecraftServer));
+        Queue::assertPushed(WaitForMinecraftServerStartJob::class, fn ($job) => $job->serverId === $minecraftServer->id
+            && $job->slotId === $executionSlot->id
+            && $job->deploymentGeneration === 9
+            && $job->operationId === $this->operationId(4)
+            && $job->deadlineTimestamp >= now()->timestamp
+            && $job->delay !== null);
         Event::assertDispatched(MinecraftConsoleSyncRequested::class, fn (MinecraftConsoleSyncRequested $event) => $event->serverId === $minecraftServer->id);
     }
 
@@ -105,6 +114,7 @@ class StartMinecraftServerJobTest extends TestCase
 
     public function test_handle_does_not_finalize_when_operation_is_superseded_during_start(): void
     {
+        Queue::fake();
         Event::fake([MinecraftConsoleSyncRequested::class]);
 
         $minecraftServer = $this->createMinecraftServer(['operation_id' => $this->operationId(4)]);
@@ -118,6 +128,7 @@ class StartMinecraftServerJobTest extends TestCase
                     'status' => MinecraftServerStatus::Deleting,
                     'operation_id' => $this->operationId(5),
                 ]);
+                return 9;
             });
 
         (new StartMinecraftServerJob($minecraftServer->id, $executionSlot->id, $this->operationId(4)))
@@ -143,7 +154,7 @@ class StartMinecraftServerJobTest extends TestCase
         $this->assertSame(ExecutionSlotStatus::Free, $executionSlot->refresh()->status);
     }
 
-    public function test_failed_marks_current_start_as_failed_records_error_and_releases_its_slot(): void
+    public function test_failed_marks_current_start_as_failed_and_keeps_its_slot(): void
     {
         Event::fake([MinecraftServerUpdated::class, \App\Events\MinecraftServerStatusChanged::class, \App\Events\ExecutionSlotStatusChanged::class, MinecraftConsoleSyncRequested::class]);
 
@@ -158,9 +169,7 @@ class StartMinecraftServerJobTest extends TestCase
 
         $this->assertSame(MinecraftServerStatus::Failed, $minecraftServer->status);
         $this->assertSame('Kubernetes failed', $minecraftServer->last_error);
-        $this->assertSame(ExecutionSlotStatus::Free, $executionSlot->status);
-        $this->assertNull($executionSlot->server_id);
-        $this->assertNull($executionSlot->server_type);
+        $this->assertTrue($executionSlot->isAllocatedTo($minecraftServer));
         Event::assertDispatched(MinecraftServerUpdated::class, fn (MinecraftServerUpdated $event) => $event->server->is($minecraftServer));
         Event::assertDispatched(MinecraftConsoleSyncRequested::class, fn (MinecraftConsoleSyncRequested $event) => $event->serverId === $minecraftServer->id);
     }

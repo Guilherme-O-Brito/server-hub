@@ -111,6 +111,12 @@ class MinecraftManifestBuilderTest extends TestCase
         $this->assertSame(25565, $deployment['spec']['template']['spec']['containers'][0]['ports'][0]['containerPort']);
         $this->assertSame('itzg/minecraft-server:latest', $deployment['spec']['template']['spec']['containers'][0]['image']);
         $this->assertSame([
+            'exec' => ['command' => ['mc-health']],
+            'periodSeconds' => 5,
+            'timeoutSeconds' => 4,
+            'failureThreshold' => 3,
+        ], $deployment['spec']['template']['spec']['containers'][0]['readinessProbe']);
+        $this->assertSame([
             [
                 'name' => 'RCON_PASSWORD_FILE',
                 'value' => '/run/secrets/rcon/password',
@@ -147,6 +153,7 @@ class MinecraftManifestBuilderTest extends TestCase
             ],
             'spec' => [
                 'type' => 'ClusterIP',
+                'publishNotReadyAddresses' => true,
                 'selector' => [
                     'app' => "minecraft-{$minecraftServer->id}",
                 ],

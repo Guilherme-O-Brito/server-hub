@@ -214,11 +214,56 @@ class ProvisioningServiceTest extends TestCase
         $client->expects($this->once())
             ->method('updateDeployment')
             ->with("minecraft-{$minecraftServer->id}", $expectedManifest)
-            ->willReturn([]);
+            ->willReturn(['metadata' => ['generation' => 9]]);
 
         $service = $this->newProvisioningService($builder, $slotBuilder, $client, $credentials);
 
-        $service->startMinecraftServer($minecraftServer);
+        $this->assertSame(9, $service->startMinecraftServer($minecraftServer));
+    }
+
+    public function test_start_rejects_a_deployment_response_without_a_valid_generation(): void
+    {
+        $server = new MinecraftServer();
+        $server->id = 42;
+        $builder = $this->createMock(MinecraftManifestBuilder::class);
+        $builder->method('deployment')->willReturn(['spec' => ['replicas' => 0]]);
+        $client = $this->createMock(KubernetesClient::class);
+        $client->method('updateDeployment')->willReturn(['metadata' => []]);
+        $service = $this->newProvisioningService(
+            $builder,
+            $this->createMock(ExecutionSlotManifestBuilder::class),
+            $client,
+            $this->createMock(MinecraftRconCredentialService::class)
+        );
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Kubernetes did not return the Minecraft Deployment generation.');
+        $service->startMinecraftServer($server);
+    }
+
+    public function test_start_readiness_requires_observed_generation_and_updated_ready_replica(): void
+    {
+        $server = new MinecraftServer();
+        $server->id = 42;
+        $client = $this->createMock(KubernetesClient::class);
+        $ready = ['spec' => ['replicas' => 1], 'status' => ['observedGeneration' => 9, 'replicas' => 1, 'updatedReplicas' => 1, 'readyReplicas' => 1]];
+        $oldGeneration = $ready;
+        $oldGeneration['status']['observedGeneration'] = 8;
+        $notReady = $ready;
+        $notReady['status']['readyReplicas'] = 0;
+        $oldReplica = $ready;
+        $oldReplica['status']['updatedReplicas'] = 0;
+        $rolling = $ready;
+        $rolling['status']['replicas'] = 2;
+        $scaledDown = $ready;
+        $scaledDown['spec']['replicas'] = 0;
+        $client->method('getDeployment')->with('minecraft-42')->willReturnOnConsecutiveCalls($oldGeneration, $notReady, $oldReplica, $rolling, $scaledDown, $ready);
+        $service = $this->newProvisioningService($this->createMock(MinecraftManifestBuilder::class), $this->createMock(ExecutionSlotManifestBuilder::class), $client, $this->createMock(MinecraftRconCredentialService::class));
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->assertFalse($service->isMinecraftServerStarted($server, 9));
+        }
+        $this->assertTrue($service->isMinecraftServerStarted($server, 9));
     }
 
     public function test_stop_minecraft_server_updates_deployment_with_zero_replicas(): void

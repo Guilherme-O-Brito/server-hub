@@ -65,6 +65,23 @@ class GetMinecraftServerConsoleHistoryTest extends TestCase
             ->assertExactJson(['message' => 'Minecraft server is not running.']);
     }
 
+    public function test_starting_server_cannot_get_console_history(): void
+    {
+        $owner = User::factory()->create();
+        $server = MinecraftServer::factory()->for($owner, 'owner')->create(['status' => MinecraftServerStatus::Starting]);
+        $console = $this->createMock(MinecraftConsoleService::class);
+        $console->expects($this->never())->method('getHistory');
+        $credentials = $this->createMock(MinecraftRconCredentialService::class);
+        $credentials->expects($this->never())->method('readRconSecret');
+        $this->app->instance(MinecraftConsoleService::class, $console);
+        $this->app->instance(MinecraftRconCredentialService::class, $credentials);
+
+        $this->actingAs($owner)
+            ->getJson("/servers/minecraft/{$server->id}/console/history")
+            ->assertStatus(409)
+            ->assertExactJson(['message' => 'Minecraft server is not running.']);
+    }
+
     public function test_user_without_console_permission_cannot_get_console_history(): void
     {
         $owner = User::factory()->create();
