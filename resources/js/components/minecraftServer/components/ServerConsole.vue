@@ -202,7 +202,7 @@ watch(
     () => [props.serverId, props.status],
     ([serverId, status]) => {
         if (
-            ['starting', 'running'].includes(status)
+            status === 'running'
             && Number(historyLoadedForServer) !== Number(serverId)
         ) {
             void loadConsoleHistory(serverId);
