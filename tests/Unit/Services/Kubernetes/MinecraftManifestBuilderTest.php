@@ -112,7 +112,12 @@ class MinecraftManifestBuilderTest extends TestCase
         );
         $this->assertSame("minecraft-env-{$minecraftServer->id}", $deployment['spec']['template']['spec']['containers'][0]['envFrom'][0]['configMapRef']['name']);
         $this->assertSame("minecraft-{$minecraftServer->id}-storage", $deployment['spec']['template']['spec']['volumes'][0]['persistentVolumeClaim']['claimName']);
-        $this->assertSame(25565, $deployment['spec']['template']['spec']['containers'][0]['ports'][0]['containerPort']);
+        $this->assertSame([
+            ['name' => 'minecraft', 'containerPort' => 25565, 'protocol' => 'TCP'],
+            ['name' => 'query', 'containerPort' => 25565, 'protocol' => 'UDP'],
+            ['name' => 'rcon', 'protocol' => 'TCP', 'containerPort' => 25575],
+            ['name' => 'socket', 'protocol' => 'TCP', 'containerPort' => 25576],
+        ], $deployment['spec']['template']['spec']['containers'][0]['ports']);
         $this->assertSame('itzg/minecraft-server:latest', $deployment['spec']['template']['spec']['containers'][0]['image']);
         $this->assertSame([
             'exec' => ['command' => ['mc-health']],

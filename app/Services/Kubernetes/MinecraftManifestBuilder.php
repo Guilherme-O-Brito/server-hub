@@ -214,8 +214,25 @@ class MinecraftManifestBuilder
 
                                 'ports' => [
                                     [
+                                        'name' => 'minecraft',
                                         'containerPort' => 25565,
+                                        'protocol' => 'TCP'
                                     ],
+                                    [
+                                        'name' => 'query',
+                                        'containerPort' => 25565,
+                                        'protocol' => 'UDP'
+                                    ],
+                                    [   
+                                        'name' => 'rcon',
+                                        'protocol' => 'TCP',
+                                        'containerPort' => 25575
+                                    ],
+                                    [   
+                                        'name' => 'socket',
+                                        'protocol' => 'TCP',
+                                        'containerPort' => 25576
+                                    ]
                                 ],
 
                                 'envFrom' => [

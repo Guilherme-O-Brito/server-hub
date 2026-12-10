@@ -95,14 +95,16 @@ spec:
         )
       message: "Only the approved Minecraft image without custom commands is allowed."
 
-    # Somente 25565.
+    # Portas do jogo, Query, RCON e console WebSocket.
     - expression: >
         variables.containers.all(c,
-          c.ports.size() == 1 &&
-          c.ports[0].containerPort == 25565 &&
-          c.ports[0].protocol == 'TCP'
+          c.ports.size() == 4 &&
+          c.ports.exists(p, p.containerPort == 25565 && p.protocol == 'TCP') &&
+          c.ports.exists(p, p.containerPort == 25565 && p.protocol == 'UDP') &&
+          c.ports.exists(p, p.containerPort == 25575 && p.protocol == 'TCP') &&
+          c.ports.exists(p, p.containerPort == 25576 && p.protocol == 'TCP')
         )
-      message: "Minecraft containers may expose only TCP port 25565."
+      message: "Minecraft containers must declare TCP 25565, UDP 25565, TCP 25575 and TCP 25576 only."
 
     # Configuração somente através do ConfigMap e arquivo RCON do Secret.
     - expression: >
