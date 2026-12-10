@@ -17,6 +17,24 @@ use Illuminate\Http\Request;
 
 class MinecraftServerController extends Controller
 {   
+    public function adminErrors()
+    {
+        $servers = MinecraftServer::query()
+            ->leftJoin('users', 'minecraft_servers.owner_id', '=', 'users.id')
+            ->whereNotNull('minecraft_servers.last_error')
+            ->where('minecraft_servers.last_error', '<>', '')
+            ->orderBy('minecraft_servers.server_name')
+            ->orderBy('minecraft_servers.id')
+            ->toBase()
+            ->get([
+                'minecraft_servers.server_name',
+                'users.name as owner',
+                'minecraft_servers.last_error',
+            ]);
+
+        return response()->json($servers)->header('Cache-Control', 'no-store');
+    }
+
     public function index(Request $request)
     {   
         

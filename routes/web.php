@@ -42,6 +42,10 @@ Route::prefix('/admin/servers/minecraft/version')->middleware(['auth', EnsureUse
     Route::delete('/{minecraftVersion}', [MinecraftVersionController::class, 'delete'])->whereNumber('minecraftVersion')->name('delete.minecraftVersion');
 });
 
+Route::get('/admin/servers/minecraft/errors', [MinecraftServerController::class, 'adminErrors'])
+    ->middleware(['auth', EnsureUserIsAdmin::class])
+    ->name('index.minecraftServer.errors.admin');
+
 Route::prefix('/servers')->group(function () {
     Route::prefix('/minecraft')->middleware('auth')->group(function () {
         // minecraft CRUD
