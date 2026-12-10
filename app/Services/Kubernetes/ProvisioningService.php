@@ -2,7 +2,6 @@
 
 namespace App\Services\Kubernetes;
 
-use App\enums\MinecraftServerStatus;
 use App\Models\ExecutionSlot;
 use App\Models\MinecraftServer;
 use App\Services\Minecraft\MinecraftRconCredentialService;
