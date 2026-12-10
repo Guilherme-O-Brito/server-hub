@@ -27,7 +27,7 @@ spec:
 
     - expression: >
         has(object.data) &&
-        object.data.size() == 29 &&
+        object.data.size() == 31 &&
         [
           'EULA',
           'MEMORY',
@@ -51,6 +51,8 @@ spec:
           'ANNOUNCE_PLAYER_ACHIEVEMENTS',
           'SERVER_NAME',
           'SEED',
+          'ENABLE_QUERY',
+          'QUERY_PORT',
           'ENABLE_RCON',
           'RCON_PORT',
           'WEBSOCKET_CONSOLE',
@@ -75,6 +77,8 @@ spec:
         object.data['PREVENT_PROXY_CONNECTIONS'] == 'false' &&
         object.data['PLAYER_IDLE_TIMEOUT'] == '5' &&
         object.data['ANNOUNCE_PLAYER_ACHIEVEMENTS'] == 'true' &&
+        object.data['ENABLE_QUERY'] == 'true' &&
+        object.data['QUERY_PORT'] == '25565' &&
         object.data['ENABLE_RCON'] == 'true' &&
         object.data['RCON_PORT'] == '25575' &&
         object.data['WEBSOCKET_CONSOLE'] == 'true' &&

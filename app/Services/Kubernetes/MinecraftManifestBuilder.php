@@ -83,6 +83,12 @@ class MinecraftManifestBuilder
                     'app' => $minecraftServer->getDeployName(),
                 ],
                 'ports' => [
+                    [
+                        'name' => 'query',
+                        'protocol' => 'UDP',
+                        'port' => 25565,
+                        'targetPort' => 25565
+                    ],
                     [   
                         'name' => 'rcon',
                         'protocol' => 'TCP',
@@ -133,6 +139,8 @@ class MinecraftManifestBuilder
                 'ANNOUNCE_PLAYER_ACHIEVEMENTS' => 'true',
                 'SERVER_NAME' => "$minecraftServer->server_name",
                 'SEED' => "$minecraftServer->seed",
+                'ENABLE_QUERY' => 'true',
+                'QUERY_PORT' => '25565',
                 'ENABLE_RCON' => 'true',
                 'RCON_PORT' => '25575',
                 'WEBSOCKET_CONSOLE' => 'true',

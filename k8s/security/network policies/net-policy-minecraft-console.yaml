@@ -32,6 +32,23 @@ spec:
         - protocol: TCP
           port: 25576
 
+    # Minecraft Query is available internally to the application and worker.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: server-hub
+          podSelector:
+            matchExpressions:
+              - key: app
+                operator: In
+                values:
+                  - laravel
+                  - laravel-worker
+                  - minecraft-console-relay
+      ports:
+        - protocol: UDP
+          port: 25565
+
     # Preserves player entry via the Service NodePort for execution slots.
     - ports:
         - protocol: TCP
