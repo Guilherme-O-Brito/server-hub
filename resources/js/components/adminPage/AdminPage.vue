@@ -52,6 +52,7 @@
         </section>
 
         <div class="mt-10 space-y-6">
+            <MinecraftServerErrorsCard />
             <UserManagementCard />
             <MinecraftVersionsCard />
             <ExecutionSlotsCard
@@ -69,6 +70,7 @@ import { inject, onMounted, ref } from 'vue';
 import ConnectedUserCard from '../ConnectedUserCard.vue';
 import ExecutionSlotCard from '../servers/components/ExecutionSlotCard.vue';
 import ExecutionSlotsCard from './components/ExecutionSlotsCard.vue';
+import MinecraftServerErrorsCard from './components/MinecraftServerErrorsCard.vue';
 import MinecraftVersionsCard from './components/MinecraftVersionsCard.vue';
 import UserManagementCard from './components/UserManagementCard.vue';
 import { fetchExecutionSlots } from './services/adminPageService';

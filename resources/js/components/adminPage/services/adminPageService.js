@@ -125,6 +125,18 @@ export const fetchExecutionSlots = async () => {
         : [];
 };
 
+export const fetchMinecraftServerErrors = async () => {
+    const response = await axios.get(route('index.minecraftServer.errors.admin'));
+
+    return Array.isArray(response.data)
+        ? response.data.map((server) => ({
+            name: server.server_name,
+            owner: server.owner ?? 'Não informado',
+            error: server.last_error,
+        }))
+        : [];
+};
+
 export const createExecutionSlot = () => axios.post(
     route('create_one.execution_slot'),
 );
