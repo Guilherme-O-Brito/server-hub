@@ -42,14 +42,21 @@ class ProvisioningService
         $this->minecraftRconCredentialService->deleteRconSecret($server);
     }
 
-    public function startMinecraftServer(MinecraftServer $server): void
+    public function startMinecraftServer(MinecraftServer $server): int
     {
         $this->minecraftRconCredentialService->createRconSecret($server);
 
         $manifest = $this->minecraftBuilder->deployment($server);
         $manifest['spec']['replicas'] = 1;
 
-        $this->client->updateDeployment($server->getDeployName(), $manifest);
+        $deployment = $this->client->updateDeployment($server->getDeployName(), $manifest);
+        $generation = $deployment['metadata']['generation'] ?? null;
+
+        if (! is_numeric($generation) || (int) $generation < 1) {
+            throw new \RuntimeException('Kubernetes did not return the Minecraft Deployment generation.');
+        }
+
+        return (int) $generation;
     }
 
     public function stopMinecraftServer(MinecraftServer $server): int
@@ -78,6 +85,17 @@ class ProvisioningService
         }
 
         return $this->client->listPodsByLabelSelector('app='.$server->getDeployName()) === [];
+    }
+
+    public function isMinecraftServerStarted(MinecraftServer $server, int $deploymentGeneration): bool
+    {
+        $deployment = $this->client->getDeployment($server->getDeployName());
+
+        return (int) ($deployment['status']['observedGeneration'] ?? 0) >= $deploymentGeneration
+            && (int) ($deployment['spec']['replicas'] ?? 0) === 1
+            && (int) ($deployment['status']['updatedReplicas'] ?? 0) === 1
+            && (int) ($deployment['status']['readyReplicas'] ?? 0) === 1
+            && (int) ($deployment['status']['replicas'] ?? 0) === 1;
     }
 
     public function deleteMinecraftRconSecret(MinecraftServer $server): void

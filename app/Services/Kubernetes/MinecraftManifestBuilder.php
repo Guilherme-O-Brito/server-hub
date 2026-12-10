@@ -78,6 +78,7 @@ class MinecraftManifestBuilder
             ],
             'spec' => [
                 'type' => 'ClusterIP',
+                'publishNotReadyAddresses' => true,
                 'selector' => [
                     'app' => $minecraftServer->getDeployName(),
                 ],
@@ -187,6 +188,17 @@ class MinecraftManifestBuilder
                                 'name' => 'minecraft',
 
                                 'image' => 'itzg/minecraft-server:latest',
+
+                                'readinessProbe' => [
+                                    'exec' => [
+                                        'command' => [
+                                            'mc-health'
+                                        ]
+                                    ],
+                                    'periodSeconds' => 5,
+                                    'timeoutSeconds' => 4,
+                                    'failureThreshold' => 3,
+                                ],
 
                                 'tty' => true,
 
