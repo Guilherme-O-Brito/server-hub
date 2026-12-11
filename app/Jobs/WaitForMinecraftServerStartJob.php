@@ -91,6 +91,8 @@ class WaitForMinecraftServerStartJob implements ShouldQueue, ShouldBeEncrypted
 
             $server->fill(['last_error' => null]);
             $server->updateStatus(MinecraftServerStatus::Running);
+
+            MinecraftConsoleSyncRequested::dispatch($server->id);
         });
     }
 
