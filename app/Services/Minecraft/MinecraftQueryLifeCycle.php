@@ -5,7 +5,7 @@ namespace App\Services\Minecraft;
 use App\enums\MinecraftServerStatus;
 use App\Models\MinecraftServer;
 
-class MinecraftQueryLifecycle
+class MinecraftQueryLifeCycle
 {
     public function __construct(
         private readonly MinecraftQueryManager $manager
