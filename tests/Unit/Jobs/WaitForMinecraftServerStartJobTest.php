@@ -23,6 +23,7 @@ class WaitForMinecraftServerStartJobTest extends TestCase
     public function test_waits_until_ready_and_then_marks_server_running(): void
     {
         Queue::fake();
+        Event::fake([MinecraftConsoleSyncRequested::class]);
         $server = $this->server();
         $slot = ExecutionSlot::factory()->occupied($server)->create();
         $service = $this->createMock(ProvisioningService::class);
@@ -32,11 +33,14 @@ class WaitForMinecraftServerStartJobTest extends TestCase
         $job->handle($service);
         $this->assertSame(MinecraftServerStatus::Starting, $server->refresh()->status);
         Queue::assertPushed(WaitForMinecraftServerStartJob::class, fn ($next) => $next->deploymentGeneration === 9 && $next->deadlineTimestamp === $job->deadlineTimestamp && $next->delay !== null);
+        Event::assertNotDispatched(MinecraftConsoleSyncRequested::class);
 
         $job->handle($service);
         $this->assertSame(MinecraftServerStatus::Running, $server->refresh()->status);
         $this->assertNull($server->last_error);
         $this->assertTrue($slot->refresh()->isAllocatedTo($server));
+        Event::assertDispatchedTimes(MinecraftConsoleSyncRequested::class, 1);
+        Event::assertDispatched(MinecraftConsoleSyncRequested::class, fn (MinecraftConsoleSyncRequested $event) => $event->serverId === $server->id);
     }
 
     public function test_timeout_and_polling_failure_keep_slot_allocated(): void
@@ -52,6 +56,7 @@ class WaitForMinecraftServerStartJobTest extends TestCase
         $this->assertSame(MinecraftServerStatus::Failed, $server->refresh()->status);
         $this->assertSame('Timed out waiting for the Minecraft pod to become ready.', $server->last_error);
         $this->assertTrue($slot->refresh()->isAllocatedTo($server));
+        Event::assertDispatchedTimes(MinecraftConsoleSyncRequested::class, 1);
         Queue::assertNotPushed(WaitForMinecraftServerStartJob::class);
         Event::assertDispatched(MinecraftConsoleSyncRequested::class, fn ($event) => $event->serverId === $server->id);
 
@@ -60,10 +65,12 @@ class WaitForMinecraftServerStartJobTest extends TestCase
         $this->assertSame(MinecraftServerStatus::Failed, $server->refresh()->status);
         $this->assertSame('Kubernetes polling failed', $server->last_error);
         $this->assertTrue($slot->refresh()->isAllocatedTo($server));
+        Event::assertDispatchedTimes(MinecraftConsoleSyncRequested::class, 2);
     }
 
     public function test_readiness_result_does_not_overwrite_a_newer_operation(): void
     {
+        Event::fake([MinecraftConsoleSyncRequested::class]);
         $server = $this->server();
         $slot = ExecutionSlot::factory()->occupied($server)->create();
         $service = $this->createMock(ProvisioningService::class);
@@ -81,6 +88,7 @@ class WaitForMinecraftServerStartJobTest extends TestCase
         $this->assertSame(MinecraftServerStatus::Deleting, $server->refresh()->status);
         $this->assertSame($this->operationId(5), $server->operation_id);
         $this->assertTrue($slot->refresh()->isAllocatedTo($server));
+        Event::assertNotDispatched(MinecraftConsoleSyncRequested::class);
     }
 
     public function test_failed_callback_ignores_an_outdated_operation(): void
@@ -112,6 +120,7 @@ class WaitForMinecraftServerStartJobTest extends TestCase
 
     public function test_stale_operation_and_unallocated_slot_do_not_check_or_change_server(): void
     {
+        Event::fake([MinecraftConsoleSyncRequested::class]);
         $server = $this->server();
         $slot = ExecutionSlot::factory()->occupied($server)->create();
         $service = $this->createMock(ProvisioningService::class);
@@ -121,6 +130,7 @@ class WaitForMinecraftServerStartJobTest extends TestCase
         $slot->save();
         (new WaitForMinecraftServerStartJob($server->id, $slot->id, $this->operationId(4), 9, now()->addMinute()->timestamp))->handle($service);
         $this->assertSame(MinecraftServerStatus::Starting, $server->refresh()->status);
+        Event::assertNotDispatched(MinecraftConsoleSyncRequested::class);
     }
 
     private function server(): MinecraftServer
