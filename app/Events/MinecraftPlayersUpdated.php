@@ -18,7 +18,7 @@ class MinecraftPlayersUpdated implements ShouldBroadcastNow
     public function broadcastOn(): PrivateChannel
     {
         return new PrivateChannel(
-            "servers.{$this->serverId}"
+            "servers.minecraft.{$this->serverId}"
         );
     }
 
