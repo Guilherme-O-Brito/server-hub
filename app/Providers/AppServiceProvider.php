@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Models\MinecraftServer;
+use App\Services\Minecraft\MinecraftQueryManager;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
@@ -17,7 +18,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->singleton(MinecraftQueryManager::class);
     }
 
     /**
