@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Events\Minecraft;
+namespace App\Events;
 
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
