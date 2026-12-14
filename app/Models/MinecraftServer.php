@@ -91,7 +91,8 @@ class MinecraftServer extends Model
     }
 
     /**
-     * Used to centralize status changes on Minecraft Servers and to guarantee the correct dispatch of its event
+     * Used to centralize status changes on Minecraft Servers and to guarantee the correct dispatch of its event,
+     * it expects to be run inside a database transaction
      * @param MinecraftServerStatus $status
      * @return void
      */
