@@ -80,7 +80,7 @@ class MinecraftServerPolicy
 
     public function stop(User $user, MinecraftServer $minecraftServer): bool
     {
-        return $minecraftServer->owner_id === $user->id || $minecraftServer->admins()->where('users.id', $user->id)->exists();
+        return $minecraftServer->owner_id === $user->id || $minecraftServer->admins()->where('users.id', $user->id)->exists() || $user->is_admin;
     }
 
     public function useConsole(User $user, MinecraftServer $minecraftServer): bool
