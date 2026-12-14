@@ -12,6 +12,8 @@ use Illuminate\Support\Facades\Log;
 use Revolt\EventLoop;
 use RuntimeException;
 use Throwable;
+use App\Services\Minecraft\MinecraftQueryManager;
+use App\Services\Minecraft\MinecraftQueryLifeCycle;
 
 use function Amp\delay;
 use function Amp\Redis\createRedisConnector;
@@ -24,6 +26,10 @@ class MinecraftConsoleRelay extends Command
 
     public function handle(MinecraftConsoleConnectionManager $manager): int 
     {
+        $queryManager = app(MinecraftQueryManager::class);
+
+        $queryLifecycle = app(MinecraftQueryLifeCycle::class);
+
         $stop = new DeferredCancellation();
 
         $connection = null;
@@ -60,13 +66,16 @@ class MinecraftConsoleRelay extends Command
         // periodic security reconciliation.
         $reconciliation = EventLoop::repeat(
             $reconciliationInterval,
-            function () use ($manager, $stop): void {
+            function () use ($manager, $stop, $queryLifecycle): void {
                 if ($stop->isCancelled()) {
                     return;
                 }
 
                 try {
-                    $manager->syncAll();
+                    $this->reconcileAll(
+                        fn () => $manager->syncAll(),
+                        $queryLifecycle
+                    );
                 } catch (Throwable $e) {
                     Log::error(
                         'Failure in console reconciliation',
@@ -119,7 +128,10 @@ class MinecraftConsoleRelay extends Command
 
                     // Retrieves active servers and changes
                     // that occurred during a disconnection.
-                    $manager->syncAll();
+                    $this->reconcileAll(
+                        fn () => $manager->syncAll(),
+                        $queryLifecycle
+                    );
 
                     $this->info(
                         "Listening to Redis channel: {$channel}"
@@ -140,7 +152,7 @@ class MinecraftConsoleRelay extends Command
                             continue;
                         }
 
-                        $this->processMessage($response[2] ?? null, $manager);
+                        $this->processMessage($response[2] ?? null, $manager, $queryLifecycle);
                     }
                 } catch (Throwable $e) {
                     if (!$stop->isCancelled()) {
@@ -174,7 +186,17 @@ class MinecraftConsoleRelay extends Command
                 EventLoop::cancel($signal);
             }
 
-            $manager->shutdown();
+            $this->runLifecycleOperation(
+                'query.shutdown',
+                fn () => $queryManager->stopAll(
+                    broadcast: false
+                )
+            );
+
+            $this->runLifecycleOperation(
+                'console.shutdown',
+                fn () => $manager->shutdown()
+            );
 
             $this->info('Minecraft Console Relay has ended.');
         }
@@ -208,7 +230,7 @@ class MinecraftConsoleRelay extends Command
         }
     }
 
-    private function processMessage(mixed $message, MinecraftConsoleConnectionManager $manager): void 
+    private function processMessage(mixed $message, MinecraftConsoleConnectionManager $manager, MinecraftQueryLifeCycle $queryLifecycle): void
     {
         if (!is_string($message)) {
             return;
@@ -227,7 +249,13 @@ class MinecraftConsoleRelay extends Command
         }
 
         try {
-            $manager->sync($serverId);
+            $this->runLifecycleOperation('console.sync',
+                fn () => $manager->sync($serverId)
+            );
+
+            $this->runLifecycleOperation('query.sync',
+                fn () => $queryLifecycle->syncServer($serverId)
+            );
 
             Log::debug('Synced Minecraft Console', [
                 'server_id' => $serverId,
@@ -241,5 +269,30 @@ class MinecraftConsoleRelay extends Command
                 ]
             );
         }
+    }
+
+    private function runLifecycleOperation(string $operation, callable $callback): void 
+    {
+        try {
+            $callback();
+        } catch (Throwable $exception) {
+            Log::error('Minecraft relay lifecycle operation failed.', [
+                'operation' => $operation,
+                'exception' => $exception,
+            ]);
+        }
+    }
+
+    private function reconcileAll(callable $syncConsole, MinecraftQueryLifecycle $queryLifecycle): void 
+    {
+        $this->runLifecycleOperation(
+            'console.reconcile',
+            $syncConsole
+        );
+
+        $this->runLifecycleOperation(
+            'query.reconcile',
+            fn () => $queryLifecycle->reconcile()
+        );
     }
 }
