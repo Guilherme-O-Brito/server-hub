@@ -104,6 +104,37 @@ class MinecraftQueryManagerTest extends TestCase
         Event::assertDispatched(MinecraftPlayersUpdated::class, fn ($event) => $event->broadcastWith() === ['server_id' => 7, ...$unavailable]);
     }
 
+    public function test_query_recovery_publishes_available_state_after_an_unavailable_result(): void
+    {
+        Event::fake();
+        $query = $this->mock(MinecraftQueryService::class);
+        $cache = $this->mock(MinecraftPlayersCache::class);
+        $manager = new MinecraftQueryManager($query, $cache, 0.001);
+        $calls = 0;
+        $query->shouldReceive('query')->times(3)->andReturnUsing(function () use (&$calls, $manager): array {
+            if (++$calls === 1) {
+                throw new RuntimeException('offline');
+            }
+            if ($calls === 3) {
+                $manager->stop(7, false);
+            }
+            return self::RESULT;
+        });
+        $unavailable = ['available' => false, 'online' => null, 'max' => null, 'players' => null, 'updated_at' => null];
+        $cache->shouldReceive('markUnavailable')->once()->with(7)->andReturnTrue();
+        $cache->shouldReceive('update')->once()->with(7, self::RESULT)->andReturnTrue();
+        $cache->shouldReceive('get')->twice()->with(7)->andReturn($unavailable, self::STATE);
+        $cache->shouldReceive('forget')->once()->with(7);
+        Log::shouldReceive('debug')->once()->with('Minecraft query failed.', ['server_id' => 7, 'exception' => 'offline']);
+
+        $manager->start(7, 'example.test');
+        delay(0.02);
+
+        Event::assertDispatchedTimes(MinecraftPlayersUpdated::class, 2);
+        Event::assertDispatched(MinecraftPlayersUpdated::class, fn ($event) => $event->broadcastWith() === ['server_id' => 7, ...$unavailable]);
+        Event::assertDispatched(MinecraftPlayersUpdated::class, fn ($event) => $event->broadcastWith() === ['server_id' => 7, ...self::STATE]);
+    }
+
     #[DataProvider('cacheOperations')]
     public function test_cache_failure_retries_and_keeps_broadcast_pending(string $operation): void
     {
