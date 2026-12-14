@@ -63,6 +63,8 @@ spec:
       ports:
         - protocol: TCP
           port: 25576
+        - protocol: UDP
+          port: 25565
 
     # CoreDNS
     - to:
