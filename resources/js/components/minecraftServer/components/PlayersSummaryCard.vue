@@ -10,9 +10,9 @@
                 <h2 class="text-sm font-semibold text-gray-500">
                     Jogadores online
                 </h2>
-                <p class="mt-3 text-3xl font-black text-gray-900">
+                <p class="mt-3 text-4xl font-black text-gray-900">
                     {{ onlinePlayers }}
-                    <span class="text-lg font-semibold text-gray-500">
+                    <span class="text-2xl font-semibold text-gray-500">
                         / {{ maximumPlayers }}
                     </span>
                 </p>
