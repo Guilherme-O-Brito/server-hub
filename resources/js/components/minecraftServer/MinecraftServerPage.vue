@@ -53,7 +53,7 @@
             </header>
 
             <section class="grid grid-cols-1 gap-5 lg:grid-cols-3" aria-label="Resumo do servidor">
-                <PlayersSummaryCard :players="server.players" />
+                <PlayersSummaryCard :players="server.status === 'running' ? playerCounts : null" />
                 <ResourcesSummaryCard :resources="server.resources" />
                 <ServerControlsCard
                     :status="server.status"
@@ -210,6 +210,7 @@ const router = useRouter();
 const auth = inject('auth');
 
 const server = ref(null);
+const playerCounts = ref(null);
 const whitelist = ref([]);
 const operators = ref([]);
 const admins = ref([]);
@@ -334,9 +335,38 @@ const handleServerDeleted = ({ id } = {}) => {
     void router.replace({ name: 'servers.index' });
 };
 
+const handlePlayersUpdated = (payload) => {
+    const { server_id, online, max } = payload ?? {};
+
+    if (
+        server_id == null
+        || Number(server_id) !== Number(props.serverId)
+        || (server.value && !['running', 'starting'].includes(server.value.status))
+        || (online == null && max == null)
+    ) {
+        return;
+    }
+
+    playerCounts.value = {
+        online: online ?? playerCounts.value?.online ?? null,
+        max: max ?? playerCounts.value?.max ?? null,
+    };
+};
+
+watch(() => props.serverId, () => {
+    playerCounts.value = null;
+}, { flush: 'sync' });
+
+watch(() => server.value?.status, (status) => {
+    if (status && status !== 'running') {
+        playerCounts.value = null;
+    }
+}, { flush: 'sync' });
+
 useMinecraftServerUpdates(() => props.serverId, {
     onUpdated: handleServerUpdated,
     onDeleted: handleServerDeleted,
+    onPlayersUpdated: handlePlayersUpdated,
 });
 
 const loadDashboard = async () => {
