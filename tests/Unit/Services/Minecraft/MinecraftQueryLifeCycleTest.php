@@ -20,19 +20,10 @@ class MinecraftQueryLifeCycleTest extends TestCase
         $server = MinecraftServer::factory()->create(['status' => MinecraftServerStatus::Running]);
         $manager = $this->mock(MinecraftQueryManager::class);
         $manager->shouldReceive('isMonitoring')->once()->with($server->id)->andReturnFalse();
-        $manager->shouldReceive('start')->once()->with($server->id, 'minecraft.internal', 25565);
+        $manager->shouldReceive('start')->once()->with($server->id, "minecraft-{$server->id}-console-service.games.svc.cluster.local", 25565);
         $manager->shouldNotReceive('stop');
-        $resolved = 0;
 
-        (new MinecraftQueryLifeCycle($manager))->syncServer($server->id, function (MinecraftServer $candidate) use ($server, &$resolved): string {
-            $this->assertTrue($candidate->is($server));
-            $this->assertSame(MinecraftServerStatus::Running, $candidate->status);
-            $resolved++;
-
-            return 'minecraft.internal';
-        });
-
-        $this->assertSame(1, $resolved);
+        (new MinecraftQueryLifeCycle($manager))->syncServer($server->id);
     }
 
     public function test_sync_does_not_resolve_or_restart_an_already_monitored_running_server(): void
@@ -43,7 +34,7 @@ class MinecraftQueryLifeCycleTest extends TestCase
         $manager->shouldNotReceive('start');
         $manager->shouldNotReceive('stop');
 
-        (new MinecraftQueryLifeCycle($manager))->syncServer($server->id, fn () => $this->fail('Host must not be resolved.'));
+        (new MinecraftQueryLifeCycle($manager))->syncServer($server->id);
     }
 
     #[DataProvider('nonRunningStatuses')]
@@ -55,7 +46,7 @@ class MinecraftQueryLifeCycleTest extends TestCase
         $manager->shouldReceive('stop')->once()->with($server->id, true);
         $manager->shouldNotReceive('start');
 
-        (new MinecraftQueryLifeCycle($manager))->syncServer($server->id, fn () => $this->fail('Host must not be resolved.'));
+        (new MinecraftQueryLifeCycle($manager))->syncServer($server->id);
     }
 
     public static function nonRunningStatuses(): array
@@ -78,7 +69,7 @@ class MinecraftQueryLifeCycleTest extends TestCase
         $manager->shouldReceive('stop')->once()->with($server->id, false);
         $manager->shouldNotReceive('start');
 
-        (new MinecraftQueryLifeCycle($manager))->syncServer($server->id, fn () => $this->fail('Host must not be resolved.'));
+        (new MinecraftQueryLifeCycle($manager))->syncServer($server->id);
     }
 
     #[DataProvider('monitoringStates')]
@@ -89,7 +80,7 @@ class MinecraftQueryLifeCycleTest extends TestCase
         $manager->shouldReceive('stop')->once()->with(999, $monitoring);
         $manager->shouldNotReceive('start');
 
-        (new MinecraftQueryLifeCycle($manager))->syncServer(999, fn () => $this->fail('Host must not be resolved.'));
+        (new MinecraftQueryLifeCycle($manager))->syncServer(999);
     }
 
     public static function monitoringStates(): array
@@ -109,15 +100,9 @@ class MinecraftQueryLifeCycleTest extends TestCase
         $manager->shouldReceive('stop')->once()->with($missingId)->ordered();
         $manager->shouldReceive('isMonitoring')->once()->with($existing->id)->andReturnTrue();
         $manager->shouldReceive('isMonitoring')->once()->with($new->id)->andReturnFalse();
-        $manager->shouldReceive('start')->once()->with($new->id, 'new.example', 25565)->ordered();
-        $resolved = [];
+        $manager->shouldReceive('start')->once()->with($new->id, "minecraft-{$new->id}-console-service.games.svc.cluster.local", 25565)->ordered();
 
-        (new MinecraftQueryLifeCycle($manager))->reconcile(function (MinecraftServer $candidate) use (&$resolved): string {
-            $resolved[] = $candidate->id;
-            return 'new.example';
-        });
-
-        $this->assertSame([$new->id], $resolved);
+        (new MinecraftQueryLifeCycle($manager))->reconcile();
     }
 
     public function test_reconcile_with_no_running_servers_stops_all_monitors(): void
@@ -130,7 +115,7 @@ class MinecraftQueryLifeCycleTest extends TestCase
         $manager->shouldNotReceive('start');
         $manager->shouldNotReceive('isMonitoring');
 
-        (new MinecraftQueryLifeCycle($manager))->reconcile(fn () => $this->fail('Host must not be resolved.'));
+        (new MinecraftQueryLifeCycle($manager))->reconcile();
     }
 
     public function test_reconcile_with_no_running_or_monitored_servers_does_nothing(): void
@@ -141,30 +126,7 @@ class MinecraftQueryLifeCycleTest extends TestCase
         $manager->shouldNotReceive('start');
         $manager->shouldNotReceive('isMonitoring');
 
-        (new MinecraftQueryLifeCycle($manager))->reconcile(fn () => $this->fail('Host must not be resolved.'));
-    }
-
-    #[DataProvider('synchronizationOperations')]
-    public function test_host_resolution_failure_propagates_without_starting_monitor(string $operation): void
-    {
-        $server = MinecraftServer::factory()->create(['status' => MinecraftServerStatus::Running]);
-        $manager = $this->mock(MinecraftQueryManager::class);
-        if ($operation === 'reconcile') {
-            $manager->shouldReceive('getMonitoredServerIds')->once()->andReturn([]);
-        }
-        $manager->shouldReceive('isMonitoring')->once()->with($server->id)->andReturnFalse();
-        $manager->shouldNotReceive('start');
-        $manager->shouldNotReceive('stop');
-        $lifecycle = new MinecraftQueryLifeCycle($manager);
-        $resolver = fn () => throw new RuntimeException('host resolution failed');
-
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('host resolution failed');
-        if ($operation === 'syncServer') {
-            $lifecycle->syncServer($server->id, $resolver);
-        } else {
-            $lifecycle->reconcile($resolver);
-        }
+        (new MinecraftQueryLifeCycle($manager))->reconcile();
     }
 
     public static function synchronizationOperations(): array
@@ -181,7 +143,7 @@ class MinecraftQueryLifeCycleTest extends TestCase
 
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('stop failed');
-        (new MinecraftQueryLifeCycle($manager))->syncServer(999, fn () => $this->fail('Host must not be resolved.'));
+        (new MinecraftQueryLifeCycle($manager))->syncServer(999);
     }
 
     #[DataProvider('synchronizationOperations')]
@@ -193,16 +155,16 @@ class MinecraftQueryLifeCycleTest extends TestCase
             $manager->shouldReceive('getMonitoredServerIds')->once()->andReturn([]);
         }
         $manager->shouldReceive('isMonitoring')->once()->with($server->id)->andReturnFalse();
-        $manager->shouldReceive('start')->once()->with($server->id, 'minecraft.internal', 25565)
+        $manager->shouldReceive('start')->once()->with($server->id, "minecraft-{$server->id}-console-service.games.svc.cluster.local", 25565)
             ->andThrow(new RuntimeException('start failed'));
         $lifecycle = new MinecraftQueryLifeCycle($manager);
 
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('start failed');
         if ($operation === 'syncServer') {
-            $lifecycle->syncServer($server->id, fn () => 'minecraft.internal');
+            $lifecycle->syncServer($server->id);
         } else {
-            $lifecycle->reconcile(fn () => 'minecraft.internal');
+            $lifecycle->reconcile();
         }
     }
 }

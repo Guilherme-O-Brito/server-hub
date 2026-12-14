@@ -15,7 +15,7 @@ class MinecraftRconService
     public function execute(MinecraftServer $minecraftServer, string $command): string
     {
         $client = new SourceQuery();
-        $host = "{$minecraftServer->getServiceName()}.games.svc.cluster.local";
+        $host = $minecraftServer->getHost();
         $port = (int) config('minecraftconsole.rcon_port');
         $password = $this->minecraftRconCredentialService->readRconSecret($minecraftServer);
 

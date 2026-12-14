@@ -30,7 +30,7 @@ class MinecraftConsoleController extends Controller
 
         try {
             $history = $console->getHistory(
-                "{$minecraftServer->getServiceName()}.games.svc.cluster.local",
+                $minecraftServer->getHost(),
                 $credentials->readRconSecret($minecraftServer)
             );
         } catch (Throwable $e) {

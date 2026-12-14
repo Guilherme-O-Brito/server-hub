@@ -149,6 +149,11 @@ class MinecraftServer extends Model
         return "minecraft-{$this->id}-console-service";
     }
 
+    public function getHost(): string
+    {
+        return "{$this->getServiceName()}.games.svc.cluster.local";
+    }
+
     public function getRconSecretName(): string
     {
         return "minecraft-{$this->id}-rcon";

@@ -13,10 +13,8 @@ class MinecraftQueryLifeCycle
 
     /**
      * Synchronizes a specific server.
-     *
-     * @param callable(MinecraftServer): string $resolveHost
      */
-    public function syncServer(int $serverId, callable $resolveHost): void 
+    public function syncServer(int $serverId): void
     {
         $server = MinecraftServer::query()
             ->whereKey($serverId)
@@ -34,15 +32,13 @@ class MinecraftQueryLifeCycle
             return;
         }
 
-        $this->startMonitoring($server, $resolveHost);
+        $this->startMonitoring($server);
     }
 
     /**
      * Synchronizes all running servers.
-     *
-     * @param callable(MinecraftServer): string $resolveHost
      */
-    public function reconcile(callable $resolveHost): void 
+    public function reconcile(): void
     {
         $servers = MinecraftServer::query()
             ->where('status', MinecraftServerStatus::Running)
@@ -59,11 +55,11 @@ class MinecraftQueryLifeCycle
 
         // Initiates monitoring processes that do not yet exist.
         foreach ($servers as $server) {
-            $this->startMonitoring($server, $resolveHost);
+            $this->startMonitoring($server);
         }
     }
 
-    private function startMonitoring(MinecraftServer $server,callable $resolveHost): void 
+    private function startMonitoring(MinecraftServer $server): void
     {
         $serverId = (int) $server->id;
 
@@ -71,11 +67,9 @@ class MinecraftQueryLifeCycle
             return;
         }
 
-        $host = $resolveHost($server);
-
         $this->manager->start(
             serverId: $serverId,
-            host: $host,
+            host: $server->getHost(),
             port: 25565
         );
     }
