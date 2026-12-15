@@ -35,7 +35,7 @@
                     </div>
                 </div>
 
-                <footer class="flex justify-end border-t border-gray-200 bg-gray-50 px-6 py-4">
+                <footer class="flex justify-end gap-3 border-t border-gray-200 bg-gray-50 px-6 py-4">
                     <button
                         ref="closeButton"
                         type="button"
@@ -43,6 +43,13 @@
                         @click="$emit('close')"
                     >
                         Fechar
+                    </button>
+                    <button
+                        type="button"
+                        class="h-11 cursor-pointer rounded-xl bg-red-700 px-5 text-sm font-semibold text-white transition hover:bg-red-800 focus:outline-none focus:ring-2 focus:ring-red-600 focus:ring-offset-2"
+                        @click="$emit('request-reset', server)"
+                    >
+                        Resetar
                     </button>
                 </footer>
             </section>
@@ -60,7 +67,7 @@ const props = defineProps({
     },
 });
 
-const emit = defineEmits(['close']);
+const emit = defineEmits(['close', 'request-reset']);
 const closeButton = ref(null);
 let previousBodyOverflow = '';
 let previousFocus = null;

@@ -29,6 +29,9 @@
         </header>
 
         <div class="p-6">
+            <p v-if="recoveryMessage" class="mb-4 rounded-xl border border-green-200 bg-green-50 p-3 text-sm font-medium text-green-700" role="status">
+                {{ recoveryMessage }}
+            </p>
             <p v-if="loadError" class="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-medium text-red-700" role="alert">
                 {{ loadError }}
             </p>
@@ -38,8 +41,8 @@
             </div>
             <div v-else-if="servers.length" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 <button
-                    v-for="(server, index) in servers"
-                    :key="index"
+                    v-for="server in servers"
+                    :key="server.id"
                     type="button"
                     class="min-w-0 cursor-pointer rounded-xl border border-red-200 bg-red-50/50 p-4 text-left transition hover:border-red-400 hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-600 focus:ring-offset-2"
                     @click="selectedServer = server"
@@ -54,18 +57,70 @@
         </div>
     </article>
 
-    <MinecraftServerErrorModal :server="selectedServer" @close="selectedServer = null" />
+    <MinecraftServerErrorModal :server="selectedServer" @close="selectedServer = null" @request-reset="openRecovery" />
+    <RecoverMinecraftServerModal
+        :server="serverToRecover"
+        :submitting="isRecovering"
+        :error="recoveryError"
+        @close="closeRecovery"
+        @confirm="handleRecovery"
+    />
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue';
-import { fetchMinecraftServerErrors } from '../services/adminPageService';
+import { nextTick, onMounted, ref } from 'vue';
+import { fetchMinecraftServerErrors, recoverMinecraftServer } from '../services/adminPageService';
 import MinecraftServerErrorModal from './MinecraftServerErrorModal.vue';
+import RecoverMinecraftServerModal from './RecoverMinecraftServerModal.vue';
 
 const servers = ref([]);
 const selectedServer = ref(null);
 const isLoading = ref(false);
 const loadError = ref('');
+const serverToRecover = ref(null);
+const isRecovering = ref(false);
+const recoveryError = ref('');
+const recoveryMessage = ref('');
+
+const openRecovery = async (server) => {
+    selectedServer.value = null;
+    recoveryError.value = '';
+    recoveryMessage.value = '';
+    await nextTick();
+    serverToRecover.value = server;
+};
+
+const closeRecovery = async () => {
+    if (isRecovering.value) {
+        return;
+    }
+
+    const server = serverToRecover.value;
+    serverToRecover.value = null;
+    recoveryError.value = '';
+    await nextTick();
+    selectedServer.value = server;
+};
+
+const handleRecovery = async () => {
+    if (!serverToRecover.value || isRecovering.value) {
+        return;
+    }
+
+    isRecovering.value = true;
+    recoveryError.value = '';
+
+    try {
+        await recoverMinecraftServer(serverToRecover.value.id);
+        serverToRecover.value = null;
+        recoveryMessage.value = 'Recuperação solicitada. Atualize a lista para acompanhar o resultado.';
+    } catch (error) {
+        recoveryError.value = error.response?.data?.message
+            ?? 'Não foi possível solicitar a recuperação do servidor.';
+    } finally {
+        isRecovering.value = false;
+    }
+};
 
 const loadServers = async () => {
     if (isLoading.value) {
