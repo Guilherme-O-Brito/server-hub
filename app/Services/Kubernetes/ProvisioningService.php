@@ -41,6 +41,84 @@ class ProvisioningService
         $this->minecraftRconCredentialService->deleteRconSecret($server);
     }
 
+    public function minecraftPvcExists(MinecraftServer $server): bool
+    {
+        $pvc = $this->client->findPvc($server->getStorageName());
+
+        if ($pvc === null) {
+            return false;
+        }
+
+        $this->validateMinecraftResource($server, $pvc);
+
+        if (isset($pvc['metadata']['deletionTimestamp'])) {
+            throw new \RuntimeException('Minecraft PVC is being deleted.');
+        }
+
+        return true;
+    }
+
+    public function reprovisionMinecraftServer(MinecraftServer $server): bool
+    {
+        if (! $this->minecraftPvcExists($server)) {
+            throw new \RuntimeException('Minecraft PVC no longer exists.');
+        }
+
+        $deployment = $this->client->findDeployment($server->getDeployName());
+        $service = $this->client->findService($server->getServiceName());
+        $configMap = $this->client->findConfigMap($server->getEnvName());
+        $secret = $this->client->findSecret($server->getRconSecretName());
+
+        foreach ([$deployment, $service, $configMap, $secret] as $resource) {
+            if ($resource !== null) {
+                $this->validateMinecraftResource($server, $resource);
+            }
+        }
+
+        if ($deployment !== null) {
+            if (! isset($deployment['metadata']['deletionTimestamp'])) {
+                $this->client->deleteDeploymentForeground($server->getDeployName());
+            }
+
+            return false;
+        }
+
+        if ($this->client->listReplicaSetsByLabelSelector('app='.$server->getDeployName()) !== []
+            || $this->client->listPodsByLabelSelector('app='.$server->getDeployName()) !== []) {
+            return false;
+        }
+
+        if ($service !== null) {
+            $this->client->deleteService($server->getServiceName());
+        }
+        if ($configMap !== null) {
+            $this->client->deleteConfigMap($server->getEnvName());
+        }
+        $this->minecraftRconCredentialService->deleteRconSecret($server);
+
+        if ($this->client->findService($server->getServiceName()) !== null
+            || $this->client->findConfigMap($server->getEnvName()) !== null
+            || $this->client->findSecret($server->getRconSecretName()) !== null) {
+            return false;
+        }
+
+        $this->client->createConfigMap($this->minecraftBuilder->server_env($server));
+        $this->client->createDeployment($this->minecraftBuilder->deployment($server));
+        $this->client->createService($this->minecraftBuilder->service($server));
+
+        return true;
+    }
+
+    private function validateMinecraftResource(MinecraftServer $server, array $resource): void
+    {
+        $labels = $resource['metadata']['labels'] ?? [];
+
+        if (($labels['app.kubernetes.io/managed-by'] ?? null) !== 'server-hub'
+            || ($labels['server-hub.io/server-id'] ?? null) !== (string) $server->id) {
+            throw new \RuntimeException('Minecraft resource does not belong to this server.');
+        }
+    }
+
     public function startMinecraftServer(MinecraftServer $server): int
     {
         $this->minecraftRconCredentialService->createRconSecret($server);
