@@ -91,9 +91,12 @@ class WaitForMinecraftServerStartJob implements ShouldQueue, ShouldBeEncrypted
                 return;
             }
 
+            $startedAt = now();
+
             $server->fill([
                 'last_error' => null,
-                'started_at' => now()
+                'started_at' => $startedAt,
+                'last_started_at' => $startedAt,
             ]);
             $server->updateStatus(MinecraftServerStatus::Running);
 

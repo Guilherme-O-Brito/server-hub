@@ -28,7 +28,8 @@ class MinecraftServer extends Model
         'last_error',
         'operation_id',
         'seed',
-        'started_at'
+        'started_at',
+        'last_started_at'
     ];
     
     protected $guarded = ['id', 'owner_id'];
@@ -49,7 +50,8 @@ class MinecraftServer extends Model
         'difficulty' => 'integer',
         'minecraft_server_id' => 'integer',
         'status' => MinecraftServerStatus::class,
-        'started_at' => 'datetime'
+        'started_at' => 'datetime',
+        'last_started_at' => 'datetime'
     ];
 
     protected static function booted()
