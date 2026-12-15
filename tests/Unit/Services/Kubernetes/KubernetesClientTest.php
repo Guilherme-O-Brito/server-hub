@@ -5,6 +5,7 @@ namespace Tests\Unit\Services\Kubernetes;
 use App\Services\Kubernetes\KubernetesClient;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class KubernetesClientTest extends TestCase
@@ -238,6 +239,62 @@ class KubernetesClientTest extends TestCase
         $this->expectExceptionMessage('Kubernetes returned an invalid pod list.');
 
         $this->newClient()->listPodsByLabelSelector('app=minecraft-1');
+    }
+
+    #[DataProvider('recoveryResources')]
+    public function test_find_recovery_resource_returns_data_or_null_for_not_found(string $method, string $path): void
+    {
+        Http::fakeSequence()->push(['metadata' => ['name' => 'resource']], 200)->push([], 404);
+        $client = $this->newClient();
+        $this->assertSame(['metadata' => ['name' => 'resource']], $client->{$method}('resource'));
+        $this->assertNull($client->{$method}('resource'));
+        Http::assertSent(fn (HttpRequest $request) => $request->method() === 'GET'
+            && $request->url() === 'https://kubernetes.default.svc'.$path.'/resource');
+    }
+
+    public static function recoveryResources(): array
+    {
+        return [
+            'deployment' => ['findDeployment', '/apis/apps/v1/namespaces/games/deployments'],
+            'pvc' => ['findPvc', '/api/v1/namespaces/games/persistentvolumeclaims'],
+            'configmap' => ['findConfigMap', '/api/v1/namespaces/games/configmaps'],
+            'service' => ['findService', '/api/v1/namespaces/games/services'],
+            'secret' => ['findSecret', '/api/v1/namespaces/games/secrets'],
+        ];
+    }
+
+    public function test_find_pvc_does_not_treat_kubernetes_errors_as_missing(): void
+    {
+        Http::fake(['*' => Http::response(['message' => 'Forbidden'], 403)]);
+        $this->expectException(\RuntimeException::class);
+        $this->newClient()->findPvc('minecraft-1-storage');
+    }
+
+    public function test_foreground_deletion_requests_cascading_removal_and_accepts_missing_deployment(): void
+    {
+        Http::fakeSequence()->push([], 200)->push([], 404);
+        $client = $this->newClient();
+        $client->deleteDeploymentForeground('minecraft-1');
+        $client->deleteDeploymentForeground('minecraft-1');
+        Http::assertSent(fn (HttpRequest $request) => $request->method() === 'DELETE'
+            && $request->url() === 'https://kubernetes.default.svc/apis/apps/v1/namespaces/games/deployments/minecraft-1'
+            && $request['propagationPolicy'] === 'Foreground');
+        Http::assertSentCount(2);
+    }
+
+    public function test_list_replicasets_filters_by_server_and_rejects_invalid_response(): void
+    {
+        Http::fakeSequence()->push(['items' => [['metadata' => ['name' => 'minecraft-1-abc']]]], 200)->push(['kind' => 'ReplicaSetList'], 200);
+        $client = $this->newClient();
+        $this->assertSame([['metadata' => ['name' => 'minecraft-1-abc']]], $client->listReplicaSetsByLabelSelector('app=minecraft-1'));
+        Http::assertSent(function (HttpRequest $request) {
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+            return parse_url($request->url(), PHP_URL_PATH) === '/apis/apps/v1/namespaces/games/replicasets'
+                && ($query['labelSelector'] ?? null) === 'app=minecraft-1';
+        });
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Kubernetes returned an invalid ReplicaSet list.');
+        $client->listReplicaSetsByLabelSelector('app=minecraft-1');
     }
 
     private function newClient(): KubernetesClient

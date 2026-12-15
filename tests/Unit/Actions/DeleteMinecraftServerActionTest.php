@@ -166,6 +166,32 @@ class DeleteMinecraftServerActionTest extends TestCase
         Event::assertNotDispatched(MinecraftServerUpdated::class);
     }
 
+    public function test_execute_rejects_server_being_recovered_without_changes_or_dispatch(): void
+    {
+        Queue::fake();
+        Event::fake([MinecraftServerUpdated::class, MinecraftServerStatusChanged::class, MinecraftConsoleSyncRequested::class]);
+        $server = MinecraftServer::factory()->create([
+            'status' => MinecraftServerStatus::Recovering,
+            'last_error' => 'preserved error',
+            'operation_id' => $this->operationId(6),
+        ]);
+
+        try {
+            (new DeleteMinecraftServerAction())->execute($server);
+            $this->fail('Expected deletion to be rejected.');
+        } catch (MinecraftServerStateException $exception) {
+            $this->assertSame('Minecraft server recovery is in progress.', $exception->getMessage());
+            $this->assertSame(409, $exception->statusCode());
+        }
+
+        $server->refresh();
+        $this->assertSame(MinecraftServerStatus::Recovering, $server->status);
+        $this->assertSame($this->operationId(6), $server->operation_id);
+        $this->assertSame('preserved error', $server->last_error);
+        Queue::assertNothingPushed();
+        Event::assertNotDispatched(MinecraftConsoleSyncRequested::class);
+    }
+
     public static function nonStoppedServerStatuses(): array
     {
         return [

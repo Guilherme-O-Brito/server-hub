@@ -508,6 +508,170 @@ class ProvisioningServiceTest extends TestCase
         $service->deleteExecutionSlotService($executionSlot);
     }
 
+    public function test_reprovision_rejects_missing_pvc_without_deleting_resources(): void
+    {
+        $server = MinecraftServer::factory()->create();
+        $client = $this->mock(KubernetesClient::class);
+        $client->shouldReceive('findPvc')->once()->with($server->getStorageName())->andReturnNull();
+        $client->shouldNotReceive('deletePvc');
+        $client->shouldNotReceive('deleteDeploymentForeground');
+        $service = new ProvisioningService($this->mock(MinecraftRconCredentialService::class), $this->mock(MinecraftManifestBuilder::class), $this->mock(ExecutionSlotManifestBuilder::class), $client);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Minecraft PVC no longer exists.');
+        $service->reprovisionMinecraftServer($server);
+    }
+
+    public function test_reprovision_waits_for_foreground_deployment_deletion(): void
+    {
+        $server = MinecraftServer::factory()->create();
+        $resource = $this->recoveryResource($server);
+        $client = $this->mock(KubernetesClient::class);
+        $client->shouldReceive('findPvc')->once()->andReturn($resource);
+        $client->shouldReceive('findDeployment')->once()->andReturn($resource);
+        $client->shouldReceive('findService')->once()->andReturn($resource);
+        $client->shouldReceive('findConfigMap')->once()->andReturn($resource);
+        $client->shouldReceive('findSecret')->once()->andReturn($resource);
+        $client->shouldReceive('deleteDeploymentForeground')->once()->with($server->getDeployName());
+        $client->shouldNotReceive('deletePvc');
+        $client->shouldNotReceive('deleteService');
+        $credentials = $this->mock(MinecraftRconCredentialService::class);
+        $credentials->shouldNotReceive('deleteRconSecret');
+        $service = new ProvisioningService($credentials, $this->mock(MinecraftManifestBuilder::class), $this->mock(ExecutionSlotManifestBuilder::class), $client);
+
+        $this->assertFalse($service->reprovisionMinecraftServer($server));
+    }
+
+    public function test_reprovision_waits_for_replicasets_and_pods_before_deleting_remaining_resources(): void
+    {
+        $server = MinecraftServer::factory()->create();
+        $client = $this->mock(KubernetesClient::class);
+        $client->shouldReceive('findPvc')->twice()->andReturn($this->recoveryResource($server));
+        $client->shouldReceive('findDeployment')->twice()->andReturnNull();
+        $client->shouldReceive('findService')->twice()->andReturnNull();
+        $client->shouldReceive('findConfigMap')->twice()->andReturnNull();
+        $client->shouldReceive('findSecret')->twice()->andReturnNull();
+        $client->shouldReceive('listReplicaSetsByLabelSelector')->twice()->andReturn([['metadata' => ['name' => 'old']]], []);
+        $client->shouldReceive('listPodsByLabelSelector')->once()->andReturn([['metadata' => ['name' => 'old']]]);
+        $client->shouldNotReceive('deletePvc');
+        $client->shouldNotReceive('createDeployment');
+        $credentials = $this->mock(MinecraftRconCredentialService::class);
+        $credentials->shouldNotReceive('deleteRconSecret');
+        $service = new ProvisioningService($credentials, $this->mock(MinecraftManifestBuilder::class), $this->mock(ExecutionSlotManifestBuilder::class), $client);
+
+        $this->assertFalse($service->reprovisionMinecraftServer($server));
+        $this->assertFalse($service->reprovisionMinecraftServer($server));
+    }
+
+    public function test_reprovision_recreates_stopped_resources_without_touching_pvc_or_creating_secret(): void
+    {
+        $server = MinecraftServer::factory()->create();
+        $resource = $this->recoveryResource($server);
+        $client = $this->mock(KubernetesClient::class);
+        $client->shouldReceive('findPvc')->once()->andReturn($resource);
+        $client->shouldReceive('findDeployment')->once()->andReturnNull();
+        $client->shouldReceive('findService')->twice()->andReturn($resource, null);
+        $client->shouldReceive('findConfigMap')->twice()->andReturn($resource, null);
+        $client->shouldReceive('findSecret')->twice()->andReturn($resource, null);
+        $client->shouldReceive('listReplicaSetsByLabelSelector')->once()->andReturn([]);
+        $client->shouldReceive('listPodsByLabelSelector')->once()->andReturn([]);
+        $client->shouldReceive('deleteService')->once()->with($server->getServiceName());
+        $client->shouldReceive('deleteConfigMap')->once()->with($server->getEnvName());
+        $client->shouldNotReceive('deletePvc');
+        $client->shouldNotReceive('createPvc');
+        $client->shouldNotReceive('createSecret');
+        $client->shouldReceive('createConfigMap')->once()->with(['kind' => 'ConfigMap'])->andReturn([]);
+        $client->shouldReceive('createDeployment')->once()->with(['spec' => ['replicas' => 0]])->andReturn([]);
+        $client->shouldReceive('createService')->once()->with(['kind' => 'Service'])->andReturn([]);
+        $builder = $this->mock(MinecraftManifestBuilder::class);
+        $builder->shouldReceive('server_env')->once()->with($server)->andReturn(['kind' => 'ConfigMap']);
+        $builder->shouldReceive('deployment')->once()->with($server)->andReturn(['spec' => ['replicas' => 0]]);
+        $builder->shouldReceive('service')->once()->with($server)->andReturn(['kind' => 'Service']);
+        $credentials = $this->mock(MinecraftRconCredentialService::class);
+        $credentials->shouldReceive('deleteRconSecret')->once()->with($server);
+        $credentials->shouldNotReceive('createRconSecret');
+        $service = new ProvisioningService($credentials, $builder, $this->mock(ExecutionSlotManifestBuilder::class), $client);
+
+        $this->assertTrue($service->reprovisionMinecraftServer($server));
+    }
+
+    public function test_reprovision_rejects_resources_owned_by_another_server(): void
+    {
+        $server = MinecraftServer::factory()->create();
+        $client = $this->mock(KubernetesClient::class);
+        $client->shouldReceive('findPvc')->once()->andReturn(['metadata' => ['labels' => ['app.kubernetes.io/managed-by' => 'server-hub', 'server-hub.io/server-id' => '99999']]]);
+        $client->shouldNotReceive('deletePvc');
+        $client->shouldNotReceive('deleteDeploymentForeground');
+        $service = new ProvisioningService($this->mock(MinecraftRconCredentialService::class), $this->mock(MinecraftManifestBuilder::class), $this->mock(ExecutionSlotManifestBuilder::class), $client);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Minecraft resource does not belong to this server.');
+        $service->reprovisionMinecraftServer($server);
+    }
+
+    public function test_reprovision_rejects_pvc_already_being_deleted(): void
+    {
+        $server = MinecraftServer::factory()->create();
+        $resource = $this->recoveryResource($server);
+        $resource['metadata']['deletionTimestamp'] = '2026-12-15T12:00:00Z';
+        $client = $this->mock(KubernetesClient::class);
+        $client->shouldReceive('findPvc')->once()->andReturn($resource);
+        $client->shouldNotReceive('deleteDeploymentForeground');
+        $service = new ProvisioningService($this->mock(MinecraftRconCredentialService::class), $this->mock(MinecraftManifestBuilder::class), $this->mock(ExecutionSlotManifestBuilder::class), $client);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Minecraft PVC is being deleted.');
+        $service->reprovisionMinecraftServer($server);
+    }
+
+    public function test_reprovision_waits_when_other_resources_are_still_being_deleted(): void
+    {
+        $server = MinecraftServer::factory()->create();
+        $resource = $this->recoveryResource($server);
+        $client = $this->mock(KubernetesClient::class);
+        $client->shouldReceive('findPvc')->once()->andReturn($resource);
+        $client->shouldReceive('findDeployment')->once()->andReturnNull();
+        $client->shouldReceive('findService')->twice()->andReturn($resource, $resource);
+        $client->shouldReceive('findConfigMap')->once()->andReturnNull();
+        $client->shouldReceive('findSecret')->once()->andReturnNull();
+        $client->shouldReceive('listReplicaSetsByLabelSelector')->once()->andReturn([]);
+        $client->shouldReceive('listPodsByLabelSelector')->once()->andReturn([]);
+        $client->shouldReceive('deleteService')->once()->with($server->getServiceName());
+        $client->shouldNotReceive('createDeployment');
+        $client->shouldNotReceive('deletePvc');
+        $credentials = $this->mock(MinecraftRconCredentialService::class);
+        $credentials->shouldReceive('deleteRconSecret')->once()->with($server);
+        $service = new ProvisioningService($credentials, $this->mock(MinecraftManifestBuilder::class), $this->mock(ExecutionSlotManifestBuilder::class), $client);
+
+        $this->assertFalse($service->reprovisionMinecraftServer($server));
+    }
+
+    public function test_reprovision_rejects_foreign_non_pvc_resources_before_deleting_anything(): void
+    {
+        $server = MinecraftServer::factory()->create();
+        $client = $this->mock(KubernetesClient::class);
+        $client->shouldReceive('findPvc')->once()->andReturn($this->recoveryResource($server));
+        $client->shouldReceive('findDeployment')->once()->andReturn($this->recoveryResource($server));
+        $client->shouldReceive('findService')->once()->andReturn(['metadata' => ['labels' => []]]);
+        $client->shouldReceive('findConfigMap')->once()->andReturnNull();
+        $client->shouldReceive('findSecret')->once()->andReturnNull();
+        $client->shouldNotReceive('deleteDeploymentForeground');
+        $client->shouldNotReceive('deleteService');
+        $service = new ProvisioningService($this->mock(MinecraftRconCredentialService::class), $this->mock(MinecraftManifestBuilder::class), $this->mock(ExecutionSlotManifestBuilder::class), $client);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Minecraft resource does not belong to this server.');
+        $service->reprovisionMinecraftServer($server);
+    }
+
+    private function recoveryResource(MinecraftServer $server): array
+    {
+        return ['metadata' => ['labels' => [
+            'app.kubernetes.io/managed-by' => 'server-hub',
+            'server-hub.io/server-id' => (string) $server->id,
+        ]]];
+    }
+
     private function newProvisioningService(
         MinecraftManifestBuilder $minecraftBuilder,
         ExecutionSlotManifestBuilder $slotBuilder,
