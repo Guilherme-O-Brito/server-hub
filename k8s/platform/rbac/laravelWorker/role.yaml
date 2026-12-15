@@ -11,6 +11,7 @@ rules:
       - services
     verbs:
       - create
+      - get
       - update
       - delete
   - apiGroups: [""]
@@ -18,6 +19,7 @@ rules:
       - persistentvolumeclaims
     verbs:
       - create
+      - get
       - delete
   - apiGroups: [""]
     resources:
@@ -29,6 +31,11 @@ rules:
   - apiGroups: [""]
     resources:
       - pods
+    verbs:
+      - list
+  - apiGroups: ["apps"]
+    resources:
+      - replicasets
     verbs:
       - list
   - apiGroups: ["apps"]
