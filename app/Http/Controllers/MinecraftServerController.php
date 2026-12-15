@@ -30,6 +30,7 @@ class MinecraftServerController extends Controller
             ->orderBy('minecraft_servers.id')
             ->toBase()
             ->get([
+                'minecraft_servers.id',
                 'minecraft_servers.server_name',
                 'users.name as owner',
                 'minecraft_servers.last_error',
