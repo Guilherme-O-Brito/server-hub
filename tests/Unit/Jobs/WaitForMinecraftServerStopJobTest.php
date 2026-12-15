@@ -56,6 +56,7 @@ class WaitForMinecraftServerStopJobTest extends TestCase
         });
 
         $this->assertSame(MinecraftServerStatus::Stopping, $server->refresh()->status);
+        $this->assertSame('2026-12-14 10:00:00', $server->started_at->format('Y-m-d H:i:s'));
         $this->assertTrue($slot->refresh()->isAllocatedTo($server));
     }
 
@@ -96,6 +97,7 @@ class WaitForMinecraftServerStopJobTest extends TestCase
         $slot->refresh();
 
         $this->assertSame(MinecraftServerStatus::Stopped, $server->status);
+        $this->assertNull($server->started_at);
         $this->assertNull($server->last_error);
         $this->assertSame(ExecutionSlotStatus::Free, $slot->status);
         $this->assertNull($slot->server_id);
@@ -131,6 +133,7 @@ class WaitForMinecraftServerStopJobTest extends TestCase
         $slot->refresh();
 
         $this->assertSame(MinecraftServerStatus::Failed, $server->status);
+        $this->assertSame('2026-12-14 10:00:00', $server->started_at->format('Y-m-d H:i:s'));
         $this->assertSame('Timed out waiting for the Minecraft pod to terminate.', $server->last_error);
         $this->assertTrue($slot->isAllocatedTo($server));
         Event::assertDispatched(MinecraftConsoleSyncRequested::class, fn (MinecraftConsoleSyncRequested $event) => $event->serverId === $server->id);
@@ -157,6 +160,7 @@ class WaitForMinecraftServerStopJobTest extends TestCase
         ))->handle($service);
 
         $this->assertSame(MinecraftServerStatus::Stopping, $server->refresh()->status);
+        $this->assertSame('2026-12-14 10:00:00', $server->started_at->format('Y-m-d H:i:s'));
         $this->assertTrue($slot->refresh()->isAllocatedTo($server));
         Queue::assertNothingPushed();
     }
@@ -178,9 +182,30 @@ class WaitForMinecraftServerStopJobTest extends TestCase
 
         $server->refresh();
         $this->assertSame(MinecraftServerStatus::Failed, $server->status);
+        $this->assertSame('2026-12-14 10:00:00', $server->started_at->format('Y-m-d H:i:s'));
         $this->assertSame('Kubernetes polling failed', $server->last_error);
         $this->assertTrue($slot->refresh()->isAllocatedTo($server));
         Event::assertDispatched(MinecraftConsoleSyncRequested::class, fn (MinecraftConsoleSyncRequested $event) => $event->serverId === $server->id);
+    }
+
+    public function test_stale_failed_callback_does_not_clear_the_start_timestamp(): void
+    {
+        Event::fake([MinecraftServerUpdated::class, MinecraftServerStatusChanged::class, MinecraftConsoleSyncRequested::class]);
+        $server = $this->createMinecraftServer(['operation_id' => $this->operationId(8)]);
+        $slot = ExecutionSlot::factory()->occupied($server)->create();
+
+        (new WaitForMinecraftServerStopJob(
+            $server->id,
+            $slot->id,
+            $this->operationId(7),
+            23,
+            now()->addMinute()->timestamp
+        ))->failed(new RuntimeException('outdated error'));
+
+        $server->refresh();
+        $this->assertSame(MinecraftServerStatus::Stopping, $server->status);
+        $this->assertSame('2026-12-14 10:00:00', $server->started_at->format('Y-m-d H:i:s'));
+        Event::assertNotDispatched(MinecraftConsoleSyncRequested::class);
     }
 
     public function test_middleware_uses_shared_lock_for_the_server(): void
@@ -203,6 +228,7 @@ class WaitForMinecraftServerStopJobTest extends TestCase
             'status' => MinecraftServerStatus::Stopping,
             'last_error' => null,
             'operation_id' => $this->operationId(4),
+            'started_at' => '2026-12-14 10:00:00',
         ], $attributes));
     }
 }

@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\Kubernetes\ProvisioningService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
@@ -22,6 +23,7 @@ class WaitForMinecraftServerStartJobTest extends TestCase
 
     public function test_waits_until_ready_and_then_marks_server_running(): void
     {
+        $this->travelTo(Carbon::parse('2026-12-14 12:30:00'));
         Queue::fake();
         Event::fake([MinecraftConsoleSyncRequested::class]);
         $server = $this->server();
@@ -32,11 +34,14 @@ class WaitForMinecraftServerStartJobTest extends TestCase
 
         $job->handle($service);
         $this->assertSame(MinecraftServerStatus::Starting, $server->refresh()->status);
+        $this->assertNull($server->started_at);
         Queue::assertPushed(WaitForMinecraftServerStartJob::class, fn ($next) => $next->deploymentGeneration === 9 && $next->deadlineTimestamp === $job->deadlineTimestamp && $next->delay !== null);
         Event::assertNotDispatched(MinecraftConsoleSyncRequested::class);
 
         $job->handle($service);
         $this->assertSame(MinecraftServerStatus::Running, $server->refresh()->status);
+        $this->assertInstanceOf(Carbon::class, $server->started_at);
+        $this->assertSame('2026-12-14 12:30:00', $server->started_at->format('Y-m-d H:i:s'));
         $this->assertNull($server->last_error);
         $this->assertTrue($slot->refresh()->isAllocatedTo($server));
         Event::assertDispatchedTimes(MinecraftConsoleSyncRequested::class, 1);
@@ -54,6 +59,7 @@ class WaitForMinecraftServerStartJobTest extends TestCase
         $job = new WaitForMinecraftServerStartJob($server->id, $slot->id, $this->operationId(4), 9, now()->subSecond()->timestamp);
         $job->handle($service);
         $this->assertSame(MinecraftServerStatus::Failed, $server->refresh()->status);
+        $this->assertNull($server->started_at);
         $this->assertSame('Timed out waiting for the Minecraft pod to become ready.', $server->last_error);
         $this->assertTrue($slot->refresh()->isAllocatedTo($server));
         Event::assertDispatchedTimes(MinecraftConsoleSyncRequested::class, 1);
@@ -63,9 +69,27 @@ class WaitForMinecraftServerStartJobTest extends TestCase
         $server->update(['status' => MinecraftServerStatus::Starting]);
         $job->failed(new \RuntimeException('Kubernetes polling failed'));
         $this->assertSame(MinecraftServerStatus::Failed, $server->refresh()->status);
+        $this->assertNull($server->started_at);
         $this->assertSame('Kubernetes polling failed', $server->last_error);
         $this->assertTrue($slot->refresh()->isAllocatedTo($server));
         Event::assertDispatchedTimes(MinecraftConsoleSyncRequested::class, 2);
+    }
+
+    public function test_successful_start_replaces_a_previous_start_timestamp(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-14 12:30:00'));
+        Event::fake();
+        $server = $this->server();
+        $server->update(['started_at' => '2026-12-13 10:00:00']);
+        $slot = ExecutionSlot::factory()->occupied($server)->create();
+        $service = $this->mock(ProvisioningService::class);
+        $service->shouldReceive('isMinecraftServerStarted')->once()->andReturnTrue();
+
+        (new WaitForMinecraftServerStartJob($server->id, $slot->id, $this->operationId(4), 9, now()->addMinute()->timestamp))->handle($service);
+
+        $server->refresh();
+        $this->assertSame(MinecraftServerStatus::Running, $server->status);
+        $this->assertSame('2026-12-14 12:30:00', $server->started_at->format('Y-m-d H:i:s'));
     }
 
     public function test_readiness_result_does_not_overwrite_a_newer_operation(): void
@@ -86,6 +110,7 @@ class WaitForMinecraftServerStartJobTest extends TestCase
         (new WaitForMinecraftServerStartJob($server->id, $slot->id, $this->operationId(4), 9, now()->addMinute()->timestamp))->handle($service);
 
         $this->assertSame(MinecraftServerStatus::Deleting, $server->refresh()->status);
+        $this->assertNull($server->started_at);
         $this->assertSame($this->operationId(5), $server->operation_id);
         $this->assertTrue($slot->refresh()->isAllocatedTo($server));
         Event::assertNotDispatched(MinecraftConsoleSyncRequested::class);

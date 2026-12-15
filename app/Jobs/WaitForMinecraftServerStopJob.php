@@ -100,7 +100,10 @@ class WaitForMinecraftServerStopJob implements ShouldQueue, ShouldBeEncrypted
             }
 
             $slot->release($server);
-            $server->fill(['last_error' => null]);
+            $server->fill([
+                'last_error' => null,
+                'started_at' => null
+            ]);
             $server->updateStatus(MinecraftServerStatus::Stopped);
             
             MinecraftConsoleSyncRequested::dispatch($server->id);

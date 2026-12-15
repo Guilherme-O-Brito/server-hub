@@ -12,7 +12,9 @@ use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
+use Illuminate\Support\Carbon;
 use Throwable;
+use function Illuminate\Support\now;
 
 class WaitForMinecraftServerStartJob implements ShouldQueue, ShouldBeEncrypted
 {
@@ -89,7 +91,10 @@ class WaitForMinecraftServerStartJob implements ShouldQueue, ShouldBeEncrypted
                 return;
             }
 
-            $server->fill(['last_error' => null]);
+            $server->fill([
+                'last_error' => null,
+                'started_at' => now()
+            ]);
             $server->updateStatus(MinecraftServerStatus::Running);
 
             MinecraftConsoleSyncRequested::dispatch($server->id);
