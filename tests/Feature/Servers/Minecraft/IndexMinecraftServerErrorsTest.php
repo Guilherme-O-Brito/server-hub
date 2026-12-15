@@ -20,18 +20,18 @@ class IndexMinecraftServerErrorsTest extends TestCase
         $firstOwner = User::factory()->create(['name' => 'Ana', 'is_admin' => false]);
         $secondOwner = User::factory()->create(['name' => 'Bruno', 'is_admin' => false]);
 
-        MinecraftServer::factory()->for($secondOwner, 'owner')->create([
+        $zeta = MinecraftServer::factory()->for($secondOwner, 'owner')->create([
             'server_name' => 'Zeta',
             'status' => MinecraftServerStatus::DeleteFailed,
             'last_error' => "Deletion failed\nDetails",
             'operation_id' => $this->operationId(1),
         ]);
-        MinecraftServer::factory()->for($firstOwner, 'owner')->create([
+        $alpha = MinecraftServer::factory()->for($firstOwner, 'owner')->create([
             'server_name' => 'Alpha',
             'status' => MinecraftServerStatus::Failed,
             'last_error' => '{"reason":"Unavailable"}',
         ]);
-        MinecraftServer::factory()->for($secondOwner, 'owner')->create([
+        $beta = MinecraftServer::factory()->for($secondOwner, 'owner')->create([
             'server_name' => 'Beta',
             'status' => MinecraftServerStatus::Running,
             'last_error' => 'Previous failure',
@@ -51,9 +51,9 @@ class IndexMinecraftServerErrorsTest extends TestCase
             ->assertOk()
             ->assertHeader('Cache-Control', 'no-store, private')
             ->assertExactJson([
-                ['server_name' => 'Alpha', 'owner' => 'Ana', 'last_error' => '{"reason":"Unavailable"}'],
-                ['server_name' => 'Beta', 'owner' => 'Bruno', 'last_error' => 'Previous failure'],
-                ['server_name' => 'Zeta', 'owner' => 'Bruno', 'last_error' => "Deletion failed\nDetails"],
+                ['id' => $alpha->id, 'server_name' => 'Alpha', 'owner' => 'Ana', 'last_error' => '{"reason":"Unavailable"}'],
+                ['id' => $beta->id, 'server_name' => 'Beta', 'owner' => 'Bruno', 'last_error' => 'Previous failure'],
+                ['id' => $zeta->id, 'server_name' => 'Zeta', 'owner' => 'Bruno', 'last_error' => "Deletion failed\nDetails"],
             ]);
     }
 
