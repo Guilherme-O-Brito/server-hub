@@ -16,6 +16,8 @@ enum MinecraftServerStatus: string
 
     case Restarting = 'restarting';
 
+    case Recovering = 'recovering';
+
     case Failed = 'failed';
 
     case Deleting = 'deleting';

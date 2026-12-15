@@ -46,6 +46,11 @@ Route::get('/admin/servers/minecraft/errors', [MinecraftServerController::class,
     ->middleware(['auth', EnsureUserIsAdmin::class])
     ->name('index.minecraftServer.errors.admin');
 
+Route::post('/admin/servers/minecraft/{minecraftServer}/recover', [MinecraftServerController::class, 'recover'])
+    ->middleware(['auth', EnsureUserIsAdmin::class])
+    ->whereNumber('minecraftServer')
+    ->name('recover.minecraftServer.admin');
+
 Route::prefix('/servers')->group(function () {
     Route::prefix('/minecraft')->middleware('auth')->group(function () {
         // minecraft CRUD

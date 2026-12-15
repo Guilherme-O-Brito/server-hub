@@ -18,9 +18,11 @@ class DeleteMinecraftServerAction
         DB::transaction(function () use ($minecraftServer) {
             $server = MinecraftServer::query()->lockForUpdate()->findOrFail($minecraftServer->id);
 
-            if ($server->status === MinecraftServerStatus::Deleting) {
+            if (in_array($server->status, [MinecraftServerStatus::Deleting, MinecraftServerStatus::Recovering], true)) {
                 throw new MinecraftServerStateException(
-                    'Minecraft server is already being deleted.'
+                    $server->status === MinecraftServerStatus::Recovering
+                        ? 'Minecraft server recovery is in progress.'
+                        : 'Minecraft server is already being deleted.'
                 );
             }
 

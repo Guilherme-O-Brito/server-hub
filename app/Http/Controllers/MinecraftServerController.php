@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Actions\CreateMinecraftServerAction;
 use App\Actions\DeleteMinecraftServerAction;
+use App\Actions\RecoverMinecraftServerAction;
 use App\Actions\StartMinecraftServerAction;
 use App\Actions\StopMinecraftServerAction;
 use App\Actions\UpdateMinecraftServerAction;
@@ -181,6 +182,17 @@ class MinecraftServerController extends Controller
         try {
             $action->execute($minecraftServer);
             return response()->json(['message' => 'Minecraft server is stopping']);
+        } catch (MinecraftServerStateException $e) {
+            return response()->json(['message' => $e->getMessage()], $e->statusCode());
+        }
+    }
+
+    public function recover(MinecraftServer $minecraftServer, RecoverMinecraftServerAction $action)
+    {
+        try {
+            $action->execute($minecraftServer);
+
+            return response()->json(['message' => 'Minecraft server recovery has started'], 202);
         } catch (MinecraftServerStateException $e) {
             return response()->json(['message' => $e->getMessage()], $e->statusCode());
         }
