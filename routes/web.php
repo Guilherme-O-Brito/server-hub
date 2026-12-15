@@ -54,6 +54,7 @@ Route::prefix('/servers')->group(function () {
         Route::delete('/{minecraftServer}', [MinecraftServerController::class, 'delete'])->whereNumber('minecraftServer')->name('delete.minecraftServer');
         Route::get('/', [MinecraftServerController::class, 'index'])->name('index.minecraftServer');
         Route::get('/{minecraftServer}', [MinecraftServerController::class, 'get'])->whereNumber('minecraftServer')->name('get.minecraftServer');
+        Route::get('/{minecraftServer}/players', [MinecraftServerController::class, 'players'])->whereNumber('minecraftServer')->name('get.minecraftServer.players');
         // minecraft start and stop
         Route::post('/{minecraftServer}/start', [MinecraftServerController::class, 'start'])->whereNumber('minecraftServer')->name('start.minecraftServer');
         Route::post('/{minecraftServer}/stop', [MinecraftServerController::class, 'stop'])->whereNumber('minecraftServer')->name('stop.minecraftServer');

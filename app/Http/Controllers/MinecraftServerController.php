@@ -9,9 +9,11 @@ use App\Actions\StopMinecraftServerAction;
 use App\Actions\UpdateMinecraftServerAction;
 use App\Exceptions\MinecraftServerStateException;
 use App\Exceptions\NoExecutionSlotAvailableException;
+use App\Events\MinecraftPlayersUpdated;
 use App\Http\Requests\CreateMinecraftServerRequest;
 use App\Http\Requests\UpdateMinecraftServerRequest;
 use App\Models\MinecraftServer;
+use App\Services\Minecraft\MinecraftPlayersCache;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Http\Request;
 
@@ -99,6 +101,17 @@ class MinecraftServerController extends Controller
         $minecraftServer->unsetRelation('admins');
 
         return response()->json($minecraftServer);
+    }
+
+    public function players(Request $request, MinecraftServer $minecraftServer, MinecraftPlayersCache $cache)
+    {
+        if ($request->user()->cannot('view', $minecraftServer)) {
+            abort(403);
+        }
+
+        $event = new MinecraftPlayersUpdated($minecraftServer->id, $cache->get($minecraftServer->id));
+
+        return response()->json($event->broadcastWith())->header('Cache-Control', 'no-store');
     }
 
     public function create(CreateMinecraftServerRequest $request, CreateMinecraftServerAction $action) {
