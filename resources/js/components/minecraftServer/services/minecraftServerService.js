@@ -74,6 +74,17 @@ export const fetchMinecraftServer = async (serverId) => {
     return normalizeServer(response.data);
 };
 
+export const fetchMinecraftServerPlayers = async (serverId) => {
+    const response = await axios.get(
+        route(
+            'get.minecraftServer.players',
+            { minecraftServer: serverId },
+        ),
+    );
+
+    return response.data;
+};
+
 export const fetchMinecraftVersions = async () => {
     const response = await axios.get(
         route('index.minecraftVersion'),

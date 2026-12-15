@@ -189,6 +189,7 @@ import {
     deleteOperatorNickname,
     deleteWhitelistNickname,
     fetchMinecraftServer,
+    fetchMinecraftServerPlayers,
     fetchMinecraftServerAdmins,
     fetchOperators,
     fetchWhitelist,
@@ -211,6 +212,7 @@ const auth = inject('auth');
 
 const server = ref(null);
 const playerCounts = ref(null);
+let playersRevision = 0;
 const whitelist = ref([]);
 const operators = ref([]);
 const admins = ref([]);
@@ -354,11 +356,13 @@ const handlePlayersUpdated = (payload) => {
 };
 
 watch(() => props.serverId, () => {
+    playersRevision++;
     playerCounts.value = null;
 }, { flush: 'sync' });
 
 watch(() => server.value?.status, (status) => {
     if (status && status !== 'running') {
+        playersRevision++;
         playerCounts.value = null;
     }
 }, { flush: 'sync' });
@@ -366,16 +370,49 @@ watch(() => server.value?.status, (status) => {
 useMinecraftServerUpdates(() => props.serverId, {
     onUpdated: handleServerUpdated,
     onDeleted: handleServerDeleted,
-    onPlayersUpdated: handlePlayersUpdated,
+    onPlayersUpdated: (payload) => {
+        if (payload?.server_id != null && Number(payload.server_id) === Number(props.serverId)) {
+            playersRevision++;
+        }
+
+        handlePlayersUpdated(payload);
+    },
 });
 
+const loadInitialPlayers = async (serverId) => {
+    const revision = playersRevision;
+
+    try {
+        const players = await fetchMinecraftServerPlayers(serverId);
+
+        if (
+            Number(props.serverId) === Number(serverId)
+            && Number(server.value?.id) === Number(serverId)
+            && server.value?.status === 'running'
+            && playersRevision === revision
+        ) {
+            handlePlayersUpdated(players);
+        }
+    } catch {
+        // Player updates can still arrive through the server channel.
+    }
+};
+
 const loadDashboard = async () => {
+    const serverId = props.serverId;
     isLoading.value = true;
     pageError.value = null;
     server.value = null;
 
     try {
         await refreshServer();
+        if (
+            Number(props.serverId) === Number(serverId)
+            && Number(server.value?.id) === Number(serverId)
+            && server.value?.status === 'running'
+        ) {
+            void loadInitialPlayers(serverId);
+        }
         await Promise.all([loadWhitelist(), loadOperators(), loadAdmins()]);
     } catch (error) {
         if (error.response?.status === 403) {
