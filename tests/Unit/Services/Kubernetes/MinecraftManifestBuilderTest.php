@@ -80,7 +80,9 @@ class MinecraftManifestBuilderTest extends TestCase
         $this->assertSame('true', $configMap['data']['ONLINE_MODE']);
         $this->assertSame('Steve_01,Alex_02', $configMap['data']['WHITELIST']);
         $this->assertSame('Admin_01,Admin_02', $configMap['data']['OPS']);
-        $this->assertSame(32, count($configMap['data']));
+        $this->assertSame('SYNCHRONIZE', $configMap['data']['EXISTING_WHITELIST_FILE']);
+        $this->assertSame('SYNCHRONIZE', $configMap['data']['EXISTING_OPS_FILE']);
+        $this->assertSame(34, count($configMap['data']));
         $this->assertSame([
             'ENABLE_QUERY' => 'true',
             'QUERY_PORT' => '25565',
