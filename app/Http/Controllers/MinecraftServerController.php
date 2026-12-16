@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\ToggleMinecraftServerOnlineModeAction;
+
 use App\Actions\CreateMinecraftServerAction;
 use App\Actions\DeleteMinecraftServerAction;
 use App\Actions\RecoverMinecraftServerAction;
@@ -143,6 +145,21 @@ class MinecraftServerController extends Controller
         }
         
         return response()->json(['message' => 'Minecraft server successfully modified']);
+    }
+
+    public function toggleOnlineMode(Request $request, MinecraftServer $minecraftServer, ToggleMinecraftServerOnlineModeAction $action)
+    {
+        if ($request->user()->cannot('update', $minecraftServer)) {
+            abort(403);
+        }
+
+        try {
+            $action->execute($minecraftServer);
+        } catch (MinecraftServerStateException $e) {
+            return response()->json(['message' => $e->getMessage()], $e->statusCode());
+        }
+
+        return response()->json(['message' => 'Minecraft server online mode toggled.']);
     }
 
     public function delete(Request $request, MinecraftServer $minecraftServer, DeleteMinecraftServerAction $action) 

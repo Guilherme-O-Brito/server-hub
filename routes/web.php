@@ -56,6 +56,7 @@ Route::prefix('/servers')->group(function () {
         // minecraft CRUD
         Route::post('/', [MinecraftServerController::class, 'create'])->name('create.minecraftServer');
         Route::put('/{minecraftServer}', [MinecraftServerController::class, 'update'])->whereNumber('minecraftServer')->name('update.minecraftServer');
+        Route::post('/{minecraftServer}/online-mode/toggle', [MinecraftServerController::class, 'toggleOnlineMode'])->whereNumber('minecraftServer')->name('toggle.minecraftServer.onlineMode');
         Route::delete('/{minecraftServer}', [MinecraftServerController::class, 'delete'])->whereNumber('minecraftServer')->name('delete.minecraftServer');
         Route::get('/', [MinecraftServerController::class, 'index'])->name('index.minecraftServer');
         Route::get('/{minecraftServer}', [MinecraftServerController::class, 'get'])->whereNumber('minecraftServer')->name('get.minecraftServer');
