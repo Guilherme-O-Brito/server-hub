@@ -28,6 +28,7 @@ class MinecraftServer extends Model
         'last_error',
         'operation_id',
         'seed',
+        'online_mode',
         'started_at',
         'last_started_at'
     ];
@@ -50,6 +51,7 @@ class MinecraftServer extends Model
         'difficulty' => 'integer',
         'minecraft_server_id' => 'integer',
         'status' => MinecraftServerStatus::class,
+        'online_mode' => 'boolean',
         'started_at' => 'datetime',
         'last_started_at' => 'datetime'
     ];

@@ -7,6 +7,7 @@ use App\Models\MinecraftVersion;
 use App\Models\User;
 use App\Services\Kubernetes\MinecraftManifestBuilder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class MinecraftManifestBuilderTest extends TestCase
@@ -25,6 +26,7 @@ class MinecraftManifestBuilderTest extends TestCase
             'minecraft_version_id' => $minecraftVersion->id,
             'force_gamemode' => false,
             'allow_flight' => true,
+            'online_mode' => true,
         ]);
 
         $minecraftServer->whitelist()->create([
@@ -75,9 +77,10 @@ class MinecraftManifestBuilderTest extends TestCase
         $this->assertSame('2', $configMap['data']['DIFFICULTY']);
         $this->assertSame('false', $configMap['data']['FORCE_GAMEMODE']);
         $this->assertSame('true', $configMap['data']['ALLOW_FLIGHT']);
+        $this->assertSame('true', $configMap['data']['ONLINE_MODE']);
         $this->assertSame('Steve_01,Alex_02', $configMap['data']['WHITELIST']);
         $this->assertSame('Admin_01,Admin_02', $configMap['data']['OPS']);
-        $this->assertSame(31, count($configMap['data']));
+        $this->assertSame(32, count($configMap['data']));
         $this->assertSame([
             'ENABLE_QUERY' => 'true',
             'QUERY_PORT' => '25565',
@@ -188,5 +191,21 @@ class MinecraftManifestBuilderTest extends TestCase
                 ],
             ],
         ], $consoleService);
+    }
+
+    #[DataProvider('onlineModeValues')]
+    public function test_server_env_reflects_online_mode(bool $onlineMode, string $expected): void
+    {
+        $server = MinecraftServer::factory()->create(['online_mode' => $onlineMode])->fresh();
+
+        $this->assertSame($expected, (new MinecraftManifestBuilder())->server_env($server)['data']['ONLINE_MODE']);
+    }
+
+    public static function onlineModeValues(): array
+    {
+        return [
+            'enabled' => [true, 'true'],
+            'disabled' => [false, 'false'],
+        ];
     }
 }
