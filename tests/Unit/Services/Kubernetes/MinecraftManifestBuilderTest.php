@@ -82,7 +82,8 @@ class MinecraftManifestBuilderTest extends TestCase
         $this->assertSame('Admin_01,Admin_02', $configMap['data']['OPS']);
         $this->assertSame('SYNCHRONIZE', $configMap['data']['EXISTING_WHITELIST_FILE']);
         $this->assertSame('SYNCHRONIZE', $configMap['data']['EXISTING_OPS_FILE']);
-        $this->assertSame(34, count($configMap['data']));
+        $this->assertSame('false', $configMap['data']['SPAWN_PROTECTION']);
+        $this->assertSame(35, count($configMap['data']));
         $this->assertSame([
             'ENABLE_QUERY' => 'true',
             'QUERY_PORT' => '25565',

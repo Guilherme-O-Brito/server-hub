@@ -150,7 +150,8 @@ class MinecraftManifestBuilder
                 'WEBSOCKET_LOG_BUFFER_SIZE' => '200',
                 'WEBSOCKET_DISABLE_ORIGIN_CHECK' => 'true',
                 'WEBSOCKET_DISABLE_AUTHENTICATION' => 'false',
-                'ONLINE_MODE' => $minecraftServer->online_mode ? 'true' : 'false'
+                'ONLINE_MODE' => $minecraftServer->online_mode ? 'true' : 'false',
+                'SPAWN_PROTECTION' => 'false',
             ]
         ];
     }
