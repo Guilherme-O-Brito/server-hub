@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Actions\MinecraftWhitelist\CreateMinecraftWhitelistAction;
 use App\Actions\MinecraftWhitelist\DeleteMinecraftWhitelistAction;
+use App\Actions\VerifyMinecraftNicknameAction;
 use App\Exceptions\MinecraftServerStateException;
 use App\Jobs\UpdateMinecraftInfrastructureJob;
 use App\Models\MinecraftServer;
@@ -24,7 +25,7 @@ class MinecraftWhitelistController extends Controller
         return response()->json($whitelist);
     }
 
-    public function create(Request $request, MinecraftServer $minecraftServer, CreateMinecraftWhitelistAction $action)
+    public function create(Request $request, MinecraftServer $minecraftServer, CreateMinecraftWhitelistAction $action, VerifyMinecraftNicknameAction $verifyNickname)
     {
         if ($request->user()->cannot('manageWhitelist', $minecraftServer)) {
             abort(403);
@@ -39,6 +40,10 @@ class MinecraftWhitelistController extends Controller
                 Rule::unique('minecraft_whitelists', 'nickname')->where(fn ($query) => $query->where('minecraft_server_id', $minecraftServer->id)),
             ]
         ]);
+
+        if (! $verifyNickname->execute($validated['nickname'])) {
+            abort(404);    
+        }
 
         try {
             $action->execute($minecraftServer, $validated);

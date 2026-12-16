@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Servers\Minecraft\Whitelist;
 
+use App\Actions\VerifyMinecraftNicknameAction;
 use App\Jobs\DeleteMinecraftinfrastructureJob;
 use App\Jobs\UpdateMinecraftInfrastructureJob;
 use App\enums\MinecraftServerStatus;
@@ -15,6 +16,36 @@ use Tests\TestCase;
 class CreateMinecraftWhitelistTest extends TestCase
 {
 	use RefreshDatabase;
+
+	protected function setUp(): void
+	{
+		parent::setUp();
+
+		$this->mock(VerifyMinecraftNicknameAction::class)
+			->shouldReceive('execute')->zeroOrMoreTimes()->andReturn(true);
+	}
+
+	public function test_nickname_not_found_is_not_added_to_whitelist(): void
+	{
+		Queue::fake();
+		$user = User::factory()->create();
+		$minecraftServer = $this->createMinecraftServer($user);
+
+		$this->instance(VerifyMinecraftNicknameAction::class, \Mockery::mock(VerifyMinecraftNicknameAction::class, function ($mock) {
+			$mock->shouldReceive('execute')->once()->with('UnknownNick')->andReturn(false);
+		}));
+
+		$this->actingAs($user)->post("/servers/minecraft/{$minecraftServer->id}/whitelist", [
+			'nickname' => 'UnknownNick',
+		])->assertNotFound();
+
+		$this->assertDatabaseMissing('minecraft_whitelists', [
+			'minecraft_server_id' => $minecraftServer->id,
+			'nickname' => 'UnknownNick',
+		]);
+		$this->assertSame(MinecraftServerStatus::Stopped, $minecraftServer->refresh()->status);
+		Queue::assertNothingPushed();
+	}
 
 	public function test_authenticated_user_can_create_whitelist_entry(): void
 	{
