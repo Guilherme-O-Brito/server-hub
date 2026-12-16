@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Actions\MinecraftOperator\CreateMinecraftOperatorAction;
 use App\Actions\MinecraftOperator\DeleteMinecraftOperatorAction;
+use App\Actions\VerifyMinecraftNicknameAction;
 use App\Exceptions\MinecraftServerStateException;
 use App\Models\MinecraftOperator;
 use App\Models\MinecraftServer;
@@ -23,7 +24,7 @@ class MinecraftOperatorController extends Controller
         return response()->json($operators);
     }
 
-    public function create(Request $request, MinecraftServer $minecraftServer, CreateMinecraftOperatorAction $action)
+    public function create(Request $request, MinecraftServer $minecraftServer, CreateMinecraftOperatorAction $action, VerifyMinecraftNicknameAction $verifyNickname)
     {
         if ($request->user()->cannot('manageOperators', $minecraftServer)) {
             abort(403);
@@ -38,6 +39,10 @@ class MinecraftOperatorController extends Controller
                 Rule::unique('minecraft_operators', 'nickname')->where(fn ($query) => $query->where('minecraft_server_id', $minecraftServer->id)),
             ]
         ]);
+
+        if (! $verifyNickname->execute($validated['nickname'])) {
+            abort(404);
+        }
 
         try {
             $action->execute($minecraftServer, $validated);

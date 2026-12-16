@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Servers\Minecraft\Operator;
 
+use App\Actions\VerifyMinecraftNicknameAction;
 use App\Jobs\UpdateMinecraftInfrastructureJob;
 use App\enums\MinecraftServerStatus;
 use App\Models\MinecraftServer;
@@ -14,6 +15,36 @@ use Tests\TestCase;
 class CreateMinecraftOperatorTest extends TestCase
 {
 	use RefreshDatabase;
+
+	protected function setUp(): void
+	{
+		parent::setUp();
+
+		$this->mock(VerifyMinecraftNicknameAction::class)
+			->shouldReceive('execute')->zeroOrMoreTimes()->andReturn(true);
+	}
+
+	public function test_nickname_not_found_is_not_added_to_operators(): void
+	{
+		Queue::fake();
+		$user = User::factory()->create();
+		$minecraftServer = $this->createMinecraftServer($user);
+
+		$this->instance(VerifyMinecraftNicknameAction::class, \Mockery::mock(VerifyMinecraftNicknameAction::class, function ($mock) {
+			$mock->shouldReceive('execute')->once()->with('UnknownNick')->andReturn(false);
+		}));
+
+		$this->actingAs($user)->post("/servers/minecraft/{$minecraftServer->id}/operators", [
+			'nickname' => 'UnknownNick',
+		])->assertNotFound();
+
+		$this->assertDatabaseMissing('minecraft_operators', [
+			'minecraft_server_id' => $minecraftServer->id,
+			'nickname' => 'UnknownNick',
+		]);
+		$this->assertSame(MinecraftServerStatus::Stopped, $minecraftServer->refresh()->status);
+		Queue::assertNothingPushed();
+	}
 
 	public function test_server_owner_can_add_nickname_to_operators(): void
 	{
