@@ -27,7 +27,7 @@ spec:
 
     - expression: >
         has(object.data) &&
-        object.data.size() == 31 &&
+        object.data.size() == 32 &&
         [
           'EULA',
           'MEMORY',
@@ -59,7 +59,8 @@ spec:
           'WEBSOCKET_ADDRESS',
           'WEBSOCKET_LOG_BUFFER_SIZE',
           'WEBSOCKET_DISABLE_ORIGIN_CHECK',
-          'WEBSOCKET_DISABLE_AUTHENTICATION'
+          'WEBSOCKET_DISABLE_AUTHENTICATION',
+          'ONLINE_MODE'
         ].all(k, k in object.data)
       message: "Minecraft ConfigMaps must contain exactly the approved environment keys."
 
@@ -92,7 +93,8 @@ spec:
         object.data['DIFFICULTY'] in
           ['0', '1', '2', '3'] &&
         object.data['FORCE_GAMEMODE'] in ['true', 'false'] &&
-        object.data['ALLOW_FLIGHT'] in ['true', 'false']
+        object.data['ALLOW_FLIGHT'] in ['true', 'false'] &&
+        object.data['ONLINE_MODE'] in ['true', 'false']
       message: "Minecraft gameplay options contain an invalid value."
 
     - expression: >
