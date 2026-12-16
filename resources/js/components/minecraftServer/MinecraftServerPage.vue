@@ -619,10 +619,9 @@ const handleNicknameSubmit = async (nickname) => {
 
         nicknameTarget.value = null;
     } catch (error) {
-        nicknameError.value = errorMessage(
-            error,
-            'Não foi possível adicionar o nickname.',
-        );
+        nicknameError.value = error.response?.status === 404
+            ? 'Nickname não encontrado no Minecraft. Verifique se ele está correto e tente novamente.'
+            : errorMessage(error, 'Não foi possível adicionar o nickname.');
     } finally {
         isAddingNickname.value = false;
     }
