@@ -3,10 +3,15 @@
 namespace App\Services\Kubernetes;
 
 use App\Models\MinecraftServer;
+use Illuminate\Support\Collection;
 
 class MinecraftManifestBuilder
 {
-    
+    private function formatNicknames(Collection $nicknames, bool $onlineMode): string
+    {
+        return $nicknames->map(fn ($nickname) => $onlineMode ? $nickname : $nickname.':offline')->implode(',');
+    }
+
     private function labels(MinecraftServer $minecraftServer): array
     {
         return [
@@ -132,8 +137,8 @@ class MinecraftManifestBuilder
                 'ENABLE_WHITELIST' => 'true',
                 'OVERRIDE_WHITELIST' => 'true',
                 'EXISTING_WHITELIST_FILE' => 'SYNCHRONIZE',
-                'WHITELIST' => $minecraftServer->whitelist()->pluck('nickname')->implode(','),
-                'OPS' => $minecraftServer->operators()->pluck('nickname')->implode(','),
+                'WHITELIST' => $this->formatNicknames($minecraftServer->whitelist()->pluck('nickname'), $minecraftServer->online_mode),
+                'OPS' => $this->formatNicknames($minecraftServer->operators()->pluck('nickname'), $minecraftServer->online_mode),
                 'EXISTING_OPS_FILE' => 'SYNCHRONIZE',
                 'PREVENT_PROXY_CONNECTIONS' => 'false',
                 'PLAYER_IDLE_TIMEOUT' => '5',

@@ -211,4 +211,26 @@ class MinecraftManifestBuilderTest extends TestCase
             'disabled' => [false, 'false'],
         ];
     }
+
+    public function test_offline_mode_adds_suffix_to_each_whitelist_and_operator_nickname(): void
+    {
+        $server = MinecraftServer::factory()->create(['online_mode' => false]);
+        $server->whitelist()->createMany([['nickname' => 'enzo'], ['nickname' => 'maria']]);
+        $server->operators()->createMany([['nickname' => 'Steve'], ['nickname' => 'Alex']]);
+
+        $data = (new MinecraftManifestBuilder())->server_env($server)['data'];
+
+        $this->assertSame('enzo:offline,maria:offline', $data['WHITELIST']);
+        $this->assertSame('Steve:offline,Alex:offline', $data['OPS']);
+    }
+
+    public function test_empty_access_lists_remain_empty_in_offline_mode(): void
+    {
+        $server = MinecraftServer::factory()->create(['online_mode' => false]);
+
+        $data = (new MinecraftManifestBuilder())->server_env($server)['data'];
+
+        $this->assertSame('', $data['WHITELIST']);
+        $this->assertSame('', $data['OPS']);
+    }
 }

@@ -113,16 +113,18 @@ spec:
       message: "Minecraft MOTD or server name is too long."
 
     - expression: >
-        object.data['WHITELIST'] == '' ||
-        object.data['WHITELIST'].matches(
-          '^([A-Za-z0-9_]{3,16})(,[A-Za-z0-9_]{3,16})*$'
+        object.data['WHITELIST'] == '' || (
+          object.data['ONLINE_MODE'] == 'true'
+            ? object.data['WHITELIST'].matches('^[A-Za-z0-9_]{3,16}(,[A-Za-z0-9_]{3,16})*$')
+            : object.data['WHITELIST'].matches('^[A-Za-z0-9_]{3,16}:offline(,[A-Za-z0-9_]{3,16}:offline)*$')
         )
       message: "Minecraft whitelist has an invalid format."
 
     - expression: >
-        object.data['OPS'] == '' ||
-        object.data['OPS'].matches(
-          '^([A-Za-z0-9_]{3,16})(,[A-Za-z0-9_]{3,16})*$'
+        object.data['OPS'] == '' || (
+          object.data['ONLINE_MODE'] == 'true'
+            ? object.data['OPS'].matches('^[A-Za-z0-9_]{3,16}(,[A-Za-z0-9_]{3,16})*$')
+            : object.data['OPS'].matches('^[A-Za-z0-9_]{3,16}:offline(,[A-Za-z0-9_]{3,16}:offline)*$')
         )
       message: "Minecraft operators have an invalid format."
 
