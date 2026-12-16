@@ -27,10 +27,12 @@ spec:
 
     - expression: >
         has(object.data) &&
-        object.data.size() == 35 &&
+        object.data.size() == 37 &&
         [
           'EULA',
           'MEMORY',
+          'TYPE',
+          'MODRINTH_PROJECTS',
           'VERSION',
           'MAX_PLAYERS',
           'MOTD',
@@ -70,6 +72,8 @@ spec:
     - expression: >
         object.data['EULA'] == 'TRUE' &&
         object.data['MEMORY'] == '4096M' &&
+        object.data['TYPE'] == 'FABRIC' &&
+        object.data['MODRINTH_PROJECTS'] == 'skinsrestorer' &&
         object.data['MAX_PLAYERS'] == '10' &&
         object.data['USE_AIKAR_FLAGS'] == 'true' &&
         object.data['USE_MEOWICE_FLAGS'] == 'true' &&

@@ -124,6 +124,8 @@ class MinecraftManifestBuilder
             'data' => [
                 'EULA' => 'TRUE',
                 'MEMORY' => '4096M',
+                'TYPE' => 'FABRIC',
+                'MODRINTH_PROJECTS' => 'skinsrestorer',
                 'VERSION' => "{$minecraftServer->version->version}",
                 'MAX_PLAYERS' => '10',
                 'MOTD' => "$minecraftServer->motd",
