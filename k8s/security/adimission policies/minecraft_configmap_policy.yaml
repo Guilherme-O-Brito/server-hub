@@ -27,7 +27,7 @@ spec:
 
     - expression: >
         has(object.data) &&
-        object.data.size() == 32 &&
+        object.data.size() == 34 &&
         [
           'EULA',
           'MEMORY',
@@ -43,8 +43,10 @@ spec:
           'VIEW_DISTANCE',
           'ENABLE_WHITELIST',
           'OVERRIDE_WHITELIST',
+          'EXISTING_WHITELIST_FILE',
           'WHITELIST',
           'OPS',
+          'EXISTING_OPS_FILE',
           'PREVENT_PROXY_CONNECTIONS',
           'PLAYER_IDLE_TIMEOUT',
           'ALLOW_FLIGHT',
@@ -75,6 +77,8 @@ spec:
         object.data['VIEW_DISTANCE'] == '32' &&
         object.data['ENABLE_WHITELIST'] == 'true' &&
         object.data['OVERRIDE_WHITELIST'] == 'true' &&
+        object.data['EXISTING_WHITELIST_FILE'] == 'SYNCHRONIZE' &&
+        object.data['EXISTING_OPS_FILE'] == 'SYNCHRONIZE' &&
         object.data['PREVENT_PROXY_CONNECTIONS'] == 'false' &&
         object.data['PLAYER_IDLE_TIMEOUT'] == '5' &&
         object.data['ANNOUNCE_PLAYER_ACHIEVEMENTS'] == 'true' &&
