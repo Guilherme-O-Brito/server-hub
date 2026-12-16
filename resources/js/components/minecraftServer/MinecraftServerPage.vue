@@ -65,6 +65,33 @@
                 />
             </section>
 
+            <section class="mt-8 rounded-2xl border border-gray-200 bg-white p-6 shadow-sm" aria-label="Acesso de jogadores">
+                <div class="flex items-center justify-between gap-4">
+                    <div>
+                        <h2 id="offline-players-label" class="text-sm font-semibold text-gray-900">Permitir jogadores sem conta oficial</h2>
+                        <p class="mt-1 text-sm text-gray-500">
+                            {{ server.onlineMode === null ? 'Estado indisponível' : (server.onlineMode ? 'Desativado' : 'Ativado') }}
+                        </p>
+                        <p v-if="server.accessRole !== 'owner'" id="offline-players-reason" class="mt-1 text-xs text-gray-500">Apenas o dono pode alterar esta opção.</p>
+                        <p v-else-if="server.status !== 'stopped'" id="offline-players-reason" class="mt-1 text-xs text-gray-500">O servidor deve estar parado para alterar esta opção.</p>
+                    </div>
+                    <button
+                        type="button"
+                        role="switch"
+                        aria-labelledby="offline-players-label"
+                        :aria-describedby="server.accessRole !== 'owner' || server.status !== 'stopped' ? 'offline-players-reason' : undefined"
+                        :aria-checked="server.onlineMode === false"
+                        :disabled="server.accessRole !== 'owner' || server.status !== 'stopped' || server.onlineMode === null || isTogglingOnlineMode"
+                        class="relative h-7 w-12 shrink-0 cursor-pointer rounded-full transition focus:outline-none focus:ring-2 focus:ring-purple-600 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                        :class="server.onlineMode === false ? 'bg-purple-600' : 'bg-gray-300'"
+                        @click="handleToggleOnlineMode"
+                    >
+                        <span class="absolute top-1 h-5 w-5 rounded-full bg-white shadow-sm transition-transform" :class="server.onlineMode === false ? 'left-1 translate-x-5' : 'left-1'"></span>
+                    </button>
+                </div>
+                <p v-if="onlineModeError" class="mt-3 text-sm font-medium text-red-600" role="alert">{{ onlineModeError }}</p>
+            </section>
+
             <section class="mt-8 grid grid-cols-1 gap-5 lg:grid-cols-3" aria-label="Permissões do servidor">
                 <AccessListCard
                     title="Whitelist"
@@ -196,6 +223,7 @@ import {
     mergeMinecraftServerUpdate,
     startMinecraftServer,
     stopMinecraftServer,
+    toggleMinecraftServerOnlineMode,
     unwrapMinecraftServerUpdate,
 } from './services/minecraftServerService';
 import { useMinecraftServerUpdates } from '../../composables/useMinecraftServerUpdates';
@@ -226,6 +254,8 @@ const operatorsError = ref('');
 const adminsError = ref('');
 const isControlBusy = ref(false);
 const controlError = ref('');
+const isTogglingOnlineMode = ref(false);
+const onlineModeError = ref('');
 const isSettingsOpen = ref(false);
 const nicknameTarget = ref(null);
 const nicknameError = ref('');
@@ -358,6 +388,7 @@ const handlePlayersUpdated = (payload) => {
 watch(() => props.serverId, () => {
     playersRevision++;
     playerCounts.value = null;
+    onlineModeError.value = '';
 }, { flush: 'sync' });
 
 watch(() => server.value?.status, (status) => {
@@ -481,6 +512,32 @@ const handleStop = async () => {
 const handleSettingsUpdated = async () => {
     isSettingsOpen.value = false;
     await refreshAfterControl();
+};
+
+const handleToggleOnlineMode = async () => {
+    if (isTogglingOnlineMode.value || server.value?.accessRole !== 'owner' || server.value?.status !== 'stopped' || server.value?.onlineMode == null) {
+        return;
+    }
+
+    const serverId = props.serverId;
+    isTogglingOnlineMode.value = true;
+    onlineModeError.value = '';
+
+    try {
+        await toggleMinecraftServerOnlineMode(serverId);
+        const updatedServer = await fetchMinecraftServer(serverId);
+        if (props.serverId === serverId) {
+            server.value = updatedServer;
+        }
+    } catch (error) {
+        if (props.serverId === serverId) {
+            onlineModeError.value = error.response?.status === 409
+                ? 'O servidor deve estar parado para alterar esta opção.'
+                : 'Não foi possível atualizar esta opção. Tente novamente.';
+        }
+    } finally {
+        isTogglingOnlineMode.value = false;
+    }
 };
 
 const openServerDeletion = async () => {

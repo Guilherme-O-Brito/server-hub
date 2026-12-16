@@ -20,6 +20,7 @@ const normalizeServer = (server, current = {}) => {
         version: value('version', current.version),
         forceGamemode: Boolean(value('force_gamemode', current.forceGamemode ?? false)),
         allowFlight: Boolean(value('allow_flight', current.allowFlight ?? false)),
+        onlineMode: value('online_mode', current.onlineMode ?? null),
         accessRole: value('access_role', current.accessRole),
         status: value('status', current.status),
         lastError: value('last_error', current.lastError),
@@ -118,6 +119,13 @@ export const startMinecraftServer = (serverId) => axios.post(
 export const stopMinecraftServer = (serverId) => axios.post(
     route(
         'stop.minecraftServer',
+        { minecraftServer: serverId },
+    ),
+);
+
+export const toggleMinecraftServerOnlineMode = (serverId) => axios.post(
+    route(
+        'toggle.minecraftServer.onlineMode',
         { minecraftServer: serverId },
     ),
 );
