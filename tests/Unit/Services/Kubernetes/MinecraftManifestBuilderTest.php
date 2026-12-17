@@ -84,7 +84,7 @@ class MinecraftManifestBuilderTest extends TestCase
         $this->assertSame('SYNCHRONIZE', $configMap['data']['EXISTING_OPS_FILE']);
         $this->assertSame('false', $configMap['data']['SPAWN_PROTECTION']);
         $this->assertSame('FABRIC', $configMap['data']['TYPE']);
-        $this->assertSame('skinsrestorer, fabric-api, lithium, ferrite-core, c2me-fabric, scalablelux', $configMap['data']['MODRINTH_PROJECTS']);
+        $this->assertSame('skinsrestorer, fabric-api, lithium, ferrite-core, c2me-fabric:alpha, scalablelux:alpha', $configMap['data']['MODRINTH_PROJECTS']);
         $this->assertSame(37, count($configMap['data']));
         $this->assertSame([
             'ENABLE_QUERY' => 'true',

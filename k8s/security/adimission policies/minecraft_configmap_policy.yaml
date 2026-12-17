@@ -73,7 +73,7 @@ spec:
         object.data['EULA'] == 'TRUE' &&
         object.data['MEMORY'] == '4096M' &&
         object.data['TYPE'] == 'FABRIC' &&
-        object.data['MODRINTH_PROJECTS'] == 'skinsrestorer, fabric-api, lithium, ferrite-core, c2me-fabric, scalablelux' &&
+        object.data['MODRINTH_PROJECTS'] == 'skinsrestorer, fabric-api, lithium, ferrite-core, c2me-fabric:alpha, scalablelux:alpha' &&
         object.data['MAX_PLAYERS'] == '10' &&
         object.data['USE_AIKAR_FLAGS'] == 'true' &&
         object.data['USE_MEOWICE_FLAGS'] == 'true' &&
