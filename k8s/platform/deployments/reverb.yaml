@@ -22,7 +22,7 @@ spec:
         fsGroupChangePolicy: "OnRootMismatch"
       containers:
         - name: reverb
-          image: ghcr.io/guilherme-o-brito/server-hub:latest
+          image: ghcr.io/guilherme-o-brito/server-hub:1.0.0
           command:
             - php
           args:

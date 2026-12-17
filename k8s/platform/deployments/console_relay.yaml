@@ -25,7 +25,7 @@ spec:
 
       containers:
         - name: minecraft-console-relay
-          image: ghcr.io/guilherme-o-brito/server-hub:latest
+          image: ghcr.io/guilherme-o-brito/server-hub:1.0.0
           command:
             - php
           args:
