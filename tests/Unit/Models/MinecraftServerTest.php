@@ -38,4 +38,12 @@ class MinecraftServerTest extends TestCase
 
         $this->assertSame('minecraft-42-console-service', $server->getServiceName());
     }
+
+    public function test_get_host_returns_the_console_service_host(): void
+    {
+        $server = new MinecraftServer();
+        $server->id = 42;
+
+        $this->assertSame('minecraft-42-console-service.games.svc.cluster.local', $server->getHost());
+    }
 }

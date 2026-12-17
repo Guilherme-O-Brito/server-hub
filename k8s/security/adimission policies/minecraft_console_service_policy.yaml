@@ -46,11 +46,11 @@ spec:
       message: "Minecraft console Service name and selector must match the approved Builder format."
 
     - expression: >
-        object.spec.ports.size() == 2 &&
-        object.spec.ports.all(p, p.protocol == 'TCP') &&
-        object.spec.ports.exists(p, p.port == 25575 && p.targetPort == 25575) &&
-        object.spec.ports.exists(p, p.port == 25576 && p.targetPort == 25576)
-      message: "Minecraft console Services may expose only TCP ports 25575 and 25576."
+        object.spec.ports.size() == 3 &&
+        object.spec.ports.exists(p, p.protocol == 'UDP' && p.port == 25565 && p.targetPort == 25565) &&
+        object.spec.ports.exists(p, p.protocol == 'TCP' && p.port == 25575 && p.targetPort == 25575) &&
+        object.spec.ports.exists(p, p.protocol == 'TCP' && p.port == 25576 && p.targetPort == 25576)
+      message: "Minecraft console Services must expose UDP 25565 and TCP ports 25575 and 25576 only."
 
     - expression: >
         !has(object.spec.externalIPs) ||

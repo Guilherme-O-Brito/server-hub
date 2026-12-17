@@ -27,7 +27,10 @@ class MinecraftServer extends Model
         'status',
         'last_error',
         'operation_id',
-        'seed'
+        'seed',
+        'online_mode',
+        'started_at',
+        'last_started_at'
     ];
     
     protected $guarded = ['id', 'owner_id'];
@@ -47,7 +50,10 @@ class MinecraftServer extends Model
         'allow_flight' => 'boolean',
         'difficulty' => 'integer',
         'minecraft_server_id' => 'integer',
-        'status' => MinecraftServerStatus::class
+        'status' => MinecraftServerStatus::class,
+        'online_mode' => 'boolean',
+        'started_at' => 'datetime',
+        'last_started_at' => 'datetime'
     ];
 
     protected static function booted()
@@ -91,7 +97,8 @@ class MinecraftServer extends Model
     }
 
     /**
-     * Used to centralize status changes on Minecraft Servers and to guarantee the correct dispatch of its event
+     * Used to centralize status changes on Minecraft Servers and to guarantee the correct dispatch of its event,
+     * it expects to be run inside a database transaction
      * @param MinecraftServerStatus $status
      * @return void
      */
@@ -147,5 +154,15 @@ class MinecraftServer extends Model
     public function getServiceName(): string
     {
         return "minecraft-{$this->id}-console-service";
+    }
+
+    public function getHost(): string
+    {
+        return "{$this->getServiceName()}.games.svc.cluster.local";
+    }
+
+    public function getRconSecretName(): string
+    {
+        return "minecraft-{$this->id}-rcon";
     }
 }

@@ -2,21 +2,45 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\ToggleMinecraftServerOnlineModeAction;
+
 use App\Actions\CreateMinecraftServerAction;
 use App\Actions\DeleteMinecraftServerAction;
+use App\Actions\RecoverMinecraftServerAction;
 use App\Actions\StartMinecraftServerAction;
 use App\Actions\StopMinecraftServerAction;
 use App\Actions\UpdateMinecraftServerAction;
 use App\Exceptions\MinecraftServerStateException;
 use App\Exceptions\NoExecutionSlotAvailableException;
+use App\Events\MinecraftPlayersUpdated;
 use App\Http\Requests\CreateMinecraftServerRequest;
 use App\Http\Requests\UpdateMinecraftServerRequest;
 use App\Models\MinecraftServer;
+use App\Services\Minecraft\MinecraftPlayersCache;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Http\Request;
 
 class MinecraftServerController extends Controller
 {   
+    public function adminErrors()
+    {
+        $servers = MinecraftServer::query()
+            ->leftJoin('users', 'minecraft_servers.owner_id', '=', 'users.id')
+            ->whereNotNull('minecraft_servers.last_error')
+            ->where('minecraft_servers.last_error', '<>', '')
+            ->orderBy('minecraft_servers.server_name')
+            ->orderBy('minecraft_servers.id')
+            ->toBase()
+            ->get([
+                'minecraft_servers.id',
+                'minecraft_servers.server_name',
+                'users.name as owner',
+                'minecraft_servers.last_error',
+            ]);
+
+        return response()->json($servers)->header('Cache-Control', 'no-store');
+    }
+
     public function index(Request $request)
     {   
         
@@ -83,6 +107,17 @@ class MinecraftServerController extends Controller
         return response()->json($minecraftServer);
     }
 
+    public function players(Request $request, MinecraftServer $minecraftServer, MinecraftPlayersCache $cache)
+    {
+        if ($request->user()->cannot('view', $minecraftServer)) {
+            abort(403);
+        }
+
+        $event = new MinecraftPlayersUpdated($minecraftServer->id, $cache->get($minecraftServer->id));
+
+        return response()->json($event->broadcastWith())->header('Cache-Control', 'no-store');
+    }
+
     public function create(CreateMinecraftServerRequest $request, CreateMinecraftServerAction $action) {
         $validated = $request->validated();
 
@@ -110,6 +145,21 @@ class MinecraftServerController extends Controller
         }
         
         return response()->json(['message' => 'Minecraft server successfully modified']);
+    }
+
+    public function toggleOnlineMode(Request $request, MinecraftServer $minecraftServer, ToggleMinecraftServerOnlineModeAction $action)
+    {
+        if ($request->user()->cannot('update', $minecraftServer)) {
+            abort(403);
+        }
+
+        try {
+            $action->execute($minecraftServer);
+        } catch (MinecraftServerStateException $e) {
+            return response()->json(['message' => $e->getMessage()], $e->statusCode());
+        }
+
+        return response()->json(['message' => 'Minecraft server online mode toggled.']);
     }
 
     public function delete(Request $request, MinecraftServer $minecraftServer, DeleteMinecraftServerAction $action) 
@@ -150,6 +200,17 @@ class MinecraftServerController extends Controller
         try {
             $action->execute($minecraftServer);
             return response()->json(['message' => 'Minecraft server is stopping']);
+        } catch (MinecraftServerStateException $e) {
+            return response()->json(['message' => $e->getMessage()], $e->statusCode());
+        }
+    }
+
+    public function recover(MinecraftServer $minecraftServer, RecoverMinecraftServerAction $action)
+    {
+        try {
+            $action->execute($minecraftServer);
+
+            return response()->json(['message' => 'Minecraft server recovery has started'], 202);
         } catch (MinecraftServerStateException $e) {
             return response()->json(['message' => $e->getMessage()], $e->statusCode());
         }

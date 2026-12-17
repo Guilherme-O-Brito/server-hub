@@ -20,12 +20,13 @@ const normalizeServer = (server, current = {}) => {
         version: value('version', current.version),
         forceGamemode: Boolean(value('force_gamemode', current.forceGamemode ?? false)),
         allowFlight: Boolean(value('allow_flight', current.allowFlight ?? false)),
+        onlineMode: value('online_mode', current.onlineMode ?? null),
         accessRole: value('access_role', current.accessRole),
         status: value('status', current.status),
+        startedAt: value('started_at', current.startedAt ?? null),
         lastError: value('last_error', current.lastError),
         executionSlot: value('execution_slot', current.executionSlot),
         players: value('players', current.players),
-        resources: value('resources', value('metrics', current.resources)),
     };
 };
 
@@ -74,6 +75,17 @@ export const fetchMinecraftServer = async (serverId) => {
     return normalizeServer(response.data);
 };
 
+export const fetchMinecraftServerPlayers = async (serverId) => {
+    const response = await axios.get(
+        route(
+            'get.minecraftServer.players',
+            { minecraftServer: serverId },
+        ),
+    );
+
+    return response.data;
+};
+
 export const fetchMinecraftVersions = async () => {
     const response = await axios.get(
         route('index.minecraftVersion'),
@@ -111,6 +123,13 @@ export const stopMinecraftServer = (serverId) => axios.post(
     ),
 );
 
+export const toggleMinecraftServerOnlineMode = (serverId) => axios.post(
+    route(
+        'toggle.minecraftServer.onlineMode',
+        { minecraftServer: serverId },
+    ),
+);
+
 export const sendMinecraftServerCommand = (serverId, command) => axios.post(
     route(
         'command.minecraftServer.console',
@@ -118,6 +137,17 @@ export const sendMinecraftServerCommand = (serverId, command) => axios.post(
     ),
     { command },
 );
+
+export const fetchMinecraftServerConsoleHistory = async (serverId) => {
+    const response = await axios.get(
+        route(
+            'history.minecraftServer.console',
+            { minecraftServer: serverId },
+        ),
+    );
+
+    return Array.isArray(response.data) ? response.data : [];
+};
 
 export const fetchWhitelist = async (serverId) => {
     const response = await axios.get(

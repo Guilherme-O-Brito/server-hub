@@ -51,6 +51,7 @@ class ExecutionSlotStatusChanged implements ShouldBroadcast, ShouldDispatchAfter
             'server_type' => $this->slot->server_type ?? null,
             'server' => $server ? [
                 'server_name' => $server->server_name,
+                'started_at' => $server->started_at?->toJSON(),
                 'owner' => [
                     'name' => $server->owner->name
                 ]

@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Events\MinecraftConsoleSyncRequested;
 use App\Exceptions\MinecraftServerStateException;
 use App\Jobs\DeleteMinecraftinfrastructureJob;
 use App\enums\MinecraftServerStatus;
@@ -17,9 +18,11 @@ class DeleteMinecraftServerAction
         DB::transaction(function () use ($minecraftServer) {
             $server = MinecraftServer::query()->lockForUpdate()->findOrFail($minecraftServer->id);
 
-            if ($server->status === MinecraftServerStatus::Deleting) {
+            if (in_array($server->status, [MinecraftServerStatus::Deleting, MinecraftServerStatus::Recovering], true)) {
                 throw new MinecraftServerStateException(
-                    'Minecraft server is already being deleted.'
+                    $server->status === MinecraftServerStatus::Recovering
+                        ? 'Minecraft server recovery is in progress.'
+                        : 'Minecraft server is already being deleted.'
                 );
             }
 
@@ -30,6 +33,8 @@ class DeleteMinecraftServerAction
                 'last_error' => null
             ]);
             $server->updateStatus(MinecraftServerStatus::Deleting);
+
+            MinecraftConsoleSyncRequested::dispatch($server->id);
 
             DB::afterCommit(function () use ($server, $operationId) {
                 DeleteMinecraftinfrastructureJob::dispatch($server->id, $operationId);

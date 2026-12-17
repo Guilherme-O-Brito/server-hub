@@ -42,14 +42,25 @@ Route::prefix('/admin/servers/minecraft/version')->middleware(['auth', EnsureUse
     Route::delete('/{minecraftVersion}', [MinecraftVersionController::class, 'delete'])->whereNumber('minecraftVersion')->name('delete.minecraftVersion');
 });
 
+Route::get('/admin/servers/minecraft/errors', [MinecraftServerController::class, 'adminErrors'])
+    ->middleware(['auth', EnsureUserIsAdmin::class])
+    ->name('index.minecraftServer.errors.admin');
+
+Route::post('/admin/servers/minecraft/{minecraftServer}/recover', [MinecraftServerController::class, 'recover'])
+    ->middleware(['auth', EnsureUserIsAdmin::class])
+    ->whereNumber('minecraftServer')
+    ->name('recover.minecraftServer.admin');
+
 Route::prefix('/servers')->group(function () {
     Route::prefix('/minecraft')->middleware('auth')->group(function () {
         // minecraft CRUD
         Route::post('/', [MinecraftServerController::class, 'create'])->name('create.minecraftServer');
         Route::put('/{minecraftServer}', [MinecraftServerController::class, 'update'])->whereNumber('minecraftServer')->name('update.minecraftServer');
+        Route::post('/{minecraftServer}/online-mode/toggle', [MinecraftServerController::class, 'toggleOnlineMode'])->whereNumber('minecraftServer')->name('toggle.minecraftServer.onlineMode');
         Route::delete('/{minecraftServer}', [MinecraftServerController::class, 'delete'])->whereNumber('minecraftServer')->name('delete.minecraftServer');
         Route::get('/', [MinecraftServerController::class, 'index'])->name('index.minecraftServer');
         Route::get('/{minecraftServer}', [MinecraftServerController::class, 'get'])->whereNumber('minecraftServer')->name('get.minecraftServer');
+        Route::get('/{minecraftServer}/players', [MinecraftServerController::class, 'players'])->whereNumber('minecraftServer')->name('get.minecraftServer.players');
         // minecraft start and stop
         Route::post('/{minecraftServer}/start', [MinecraftServerController::class, 'start'])->whereNumber('minecraftServer')->name('start.minecraftServer');
         Route::post('/{minecraftServer}/stop', [MinecraftServerController::class, 'stop'])->whereNumber('minecraftServer')->name('stop.minecraftServer');
@@ -72,6 +83,7 @@ Route::prefix('/servers')->group(function () {
         // index minecraft versions
         Route::get('/version', [MinecraftVersionController::class, 'index'])->name('index.minecraftVersion');
         // minecraft console routes
+        Route::get('/{minecraftServer}/console/history', [MinecraftConsoleController::class, 'history'])->whereNumber('minecraftServer')->name('history.minecraftServer.console');
         Route::post('/{minecraftServer}/console/commands', [MinecraftConsoleController::class, 'sendCommand'])->name('command.minecraftServer.console')->middleware('throttle:console-commands');
         
     });

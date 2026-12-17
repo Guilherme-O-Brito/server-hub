@@ -24,7 +24,7 @@ class ExecutionSlotController extends Controller
             'server_type',
         ])
         ->with([
-            'server:id,server_name,owner_id',
+            'server:id,server_name,owner_id,started_at',
             'server.owner:id,name',
         ])
         ->orderBy('slot_number')

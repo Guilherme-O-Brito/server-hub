@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Servers\Minecraft\Whitelist;
 
+use App\Actions\VerifyMinecraftNicknameAction;
 use App\Jobs\DeleteMinecraftinfrastructureJob;
 use App\Jobs\UpdateMinecraftInfrastructureJob;
 use App\enums\MinecraftServerStatus;
@@ -15,6 +16,97 @@ use Tests\TestCase;
 class CreateMinecraftWhitelistTest extends TestCase
 {
 	use RefreshDatabase;
+
+	protected function setUp(): void
+	{
+		parent::setUp();
+
+		$this->mock(VerifyMinecraftNicknameAction::class)
+			->shouldReceive('execute')->zeroOrMoreTimes()->andReturn(true);
+	}
+
+	public function test_nickname_not_found_is_not_added_to_whitelist(): void
+	{
+		Queue::fake();
+		$user = User::factory()->create();
+		$minecraftServer = $this->createMinecraftServer($user, ['online_mode' => true]);
+
+		$this->instance(VerifyMinecraftNicknameAction::class, \Mockery::mock(VerifyMinecraftNicknameAction::class, function ($mock) {
+			$mock->shouldReceive('execute')->once()->with('UnknownNick')->andReturn(false);
+		}));
+
+		$this->actingAs($user)->post("/servers/minecraft/{$minecraftServer->id}/whitelist", [
+			'nickname' => 'UnknownNick',
+		])->assertNotFound();
+
+		$this->assertDatabaseMissing('minecraft_whitelists', [
+			'minecraft_server_id' => $minecraftServer->id,
+			'nickname' => 'UnknownNick',
+		]);
+		$this->assertSame(MinecraftServerStatus::Stopped, $minecraftServer->refresh()->status);
+		Queue::assertNothingPushed();
+	}
+
+	public function test_online_mode_verifies_existing_nickname_before_adding_it(): void
+	{
+		Queue::fake();
+		$user = User::factory()->create();
+		$minecraftServer = $this->createMinecraftServer($user, ['online_mode' => true]);
+
+		$this->instance(VerifyMinecraftNicknameAction::class, \Mockery::mock(VerifyMinecraftNicknameAction::class, function ($mock) {
+			$mock->shouldReceive('execute')->once()->with('Player_01')->andReturn(true);
+		}));
+
+		$this->actingAs($user)->post("/servers/minecraft/{$minecraftServer->id}/whitelist", [
+			'nickname' => 'Player_01',
+		])->assertCreated();
+
+		$this->assertDatabaseHas('minecraft_whitelists', [
+			'minecraft_server_id' => $minecraftServer->id,
+			'nickname' => 'Player_01',
+		]);
+		$this->assertSame(MinecraftServerStatus::Provisioning, $minecraftServer->refresh()->status);
+		Queue::assertPushed(UpdateMinecraftInfrastructureJob::class, fn ($job) => $job->serverId === $minecraftServer->id && $job->operationId === $minecraftServer->operation_id);
+	}
+
+	public function test_offline_mode_adds_nickname_without_verification(): void
+	{
+		Queue::fake();
+		$user = User::factory()->create();
+		$minecraftServer = $this->createMinecraftServer($user, ['online_mode' => false]);
+
+		$this->instance(VerifyMinecraftNicknameAction::class, \Mockery::mock(VerifyMinecraftNicknameAction::class, function ($mock) {
+			$mock->shouldNotReceive('execute');
+		}));
+
+		$this->actingAs($user)->post("/servers/minecraft/{$minecraftServer->id}/whitelist", [
+			'nickname' => 'UnknownNick',
+		])->assertCreated();
+
+		$this->assertDatabaseHas('minecraft_whitelists', [
+			'minecraft_server_id' => $minecraftServer->id,
+			'nickname' => 'UnknownNick',
+		]);
+		$this->assertSame(MinecraftServerStatus::Provisioning, $minecraftServer->refresh()->status);
+		Queue::assertPushed(UpdateMinecraftInfrastructureJob::class, fn ($job) => $job->serverId === $minecraftServer->id && $job->operationId === $minecraftServer->operation_id);
+	}
+
+	public function test_offline_mode_still_rejects_invalid_nickname(): void
+	{
+		Queue::fake();
+		$user = User::factory()->create();
+		$minecraftServer = $this->createMinecraftServer($user, ['online_mode' => false]);
+		$this->instance(VerifyMinecraftNicknameAction::class, \Mockery::mock(VerifyMinecraftNicknameAction::class, function ($mock) {
+			$mock->shouldNotReceive('execute');
+		}));
+
+		$this->actingAs($user)->post("/servers/minecraft/{$minecraftServer->id}/whitelist", [
+			'nickname' => 'invalid-nick',
+		])->assertSessionHasErrors('nickname');
+
+		$this->assertDatabaseMissing('minecraft_whitelists', ['minecraft_server_id' => $minecraftServer->id, 'nickname' => 'invalid-nick']);
+		Queue::assertNothingPushed();
+	}
 
 	public function test_authenticated_user_can_create_whitelist_entry(): void
 	{

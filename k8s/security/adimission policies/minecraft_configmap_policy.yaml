@@ -27,10 +27,12 @@ spec:
 
     - expression: >
         has(object.data) &&
-        object.data.size() == 28 &&
+        object.data.size() == 37 &&
         [
           'EULA',
           'MEMORY',
+          'TYPE',
+          'MODRINTH_PROJECTS',
           'VERSION',
           'MAX_PLAYERS',
           'MOTD',
@@ -42,27 +44,36 @@ spec:
           'SIMULATION_DISTANCE',
           'VIEW_DISTANCE',
           'ENABLE_WHITELIST',
+          'OVERRIDE_WHITELIST',
+          'EXISTING_WHITELIST_FILE',
           'WHITELIST',
           'OPS',
+          'EXISTING_OPS_FILE',
           'PREVENT_PROXY_CONNECTIONS',
           'PLAYER_IDLE_TIMEOUT',
           'ALLOW_FLIGHT',
           'ANNOUNCE_PLAYER_ACHIEVEMENTS',
           'SERVER_NAME',
           'SEED',
+          'ENABLE_QUERY',
+          'QUERY_PORT',
           'ENABLE_RCON',
           'RCON_PORT',
           'WEBSOCKET_CONSOLE',
           'WEBSOCKET_ADDRESS',
           'WEBSOCKET_LOG_BUFFER_SIZE',
           'WEBSOCKET_DISABLE_ORIGIN_CHECK',
-          'WEBSOCKET_DISABLE_AUTHENTICATION'
+          'WEBSOCKET_DISABLE_AUTHENTICATION',
+          'ONLINE_MODE',
+          'SPAWN_PROTECTION'
         ].all(k, k in object.data)
       message: "Minecraft ConfigMaps must contain exactly the approved environment keys."
 
     - expression: >
         object.data['EULA'] == 'TRUE' &&
         object.data['MEMORY'] == '4096M' &&
+        object.data['TYPE'] == 'FABRIC' &&
+        object.data['MODRINTH_PROJECTS'] == 'skinsrestorer, fabric-api, lithium, ferrite-core, c2me-fabric:alpha, scalablelux:alpha' &&
         object.data['MAX_PLAYERS'] == '10' &&
         object.data['USE_AIKAR_FLAGS'] == 'true' &&
         object.data['USE_MEOWICE_FLAGS'] == 'true' &&
@@ -70,9 +81,15 @@ spec:
         object.data['SIMULATION_DISTANCE'] == '12' &&
         object.data['VIEW_DISTANCE'] == '32' &&
         object.data['ENABLE_WHITELIST'] == 'true' &&
+        object.data['OVERRIDE_WHITELIST'] == 'true' &&
+        object.data['EXISTING_WHITELIST_FILE'] == 'SYNCHRONIZE' &&
+        object.data['EXISTING_OPS_FILE'] == 'SYNCHRONIZE' &&
+        object.data['SPAWN_PROTECTION'] == '0' &&
         object.data['PREVENT_PROXY_CONNECTIONS'] == 'false' &&
         object.data['PLAYER_IDLE_TIMEOUT'] == '5' &&
         object.data['ANNOUNCE_PLAYER_ACHIEVEMENTS'] == 'true' &&
+        object.data['ENABLE_QUERY'] == 'true' &&
+        object.data['QUERY_PORT'] == '25565' &&
         object.data['ENABLE_RCON'] == 'true' &&
         object.data['RCON_PORT'] == '25575' &&
         object.data['WEBSOCKET_CONSOLE'] == 'true' &&
@@ -86,7 +103,8 @@ spec:
         object.data['DIFFICULTY'] in
           ['0', '1', '2', '3'] &&
         object.data['FORCE_GAMEMODE'] in ['true', 'false'] &&
-        object.data['ALLOW_FLIGHT'] in ['true', 'false']
+        object.data['ALLOW_FLIGHT'] in ['true', 'false'] &&
+        object.data['ONLINE_MODE'] in ['true', 'false']
       message: "Minecraft gameplay options contain an invalid value."
 
     - expression: >
@@ -99,16 +117,18 @@ spec:
       message: "Minecraft MOTD or server name is too long."
 
     - expression: >
-        object.data['WHITELIST'] == '' ||
-        object.data['WHITELIST'].matches(
-          '^([A-Za-z0-9_]{3,16})(,[A-Za-z0-9_]{3,16})*$'
+        object.data['WHITELIST'] == '' || (
+          object.data['ONLINE_MODE'] == 'true'
+            ? object.data['WHITELIST'].matches('^[A-Za-z0-9_]{3,16}(,[A-Za-z0-9_]{3,16})*$')
+            : object.data['WHITELIST'].matches('^[A-Za-z0-9_]{3,16}:offline(,[A-Za-z0-9_]{3,16}:offline)*$')
         )
       message: "Minecraft whitelist has an invalid format."
 
     - expression: >
-        object.data['OPS'] == '' ||
-        object.data['OPS'].matches(
-          '^([A-Za-z0-9_]{3,16})(,[A-Za-z0-9_]{3,16})*$'
+        object.data['OPS'] == '' || (
+          object.data['ONLINE_MODE'] == 'true'
+            ? object.data['OPS'].matches('^[A-Za-z0-9_]{3,16}(,[A-Za-z0-9_]{3,16})*$')
+            : object.data['OPS'].matches('^[A-Za-z0-9_]{3,16}:offline(,[A-Za-z0-9_]{3,16}:offline)*$')
         )
       message: "Minecraft operators have an invalid format."
 

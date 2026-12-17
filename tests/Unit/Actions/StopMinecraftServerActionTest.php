@@ -4,6 +4,8 @@ namespace Tests\Unit\Actions;
 
 use App\Actions\StopMinecraftServerAction;
 use App\Exceptions\MinecraftServerStateException;
+use App\Events\MinecraftConsoleSyncRequested;
+use App\Events\MinecraftServerStatusChanged;
 use App\Jobs\StopMinecraftServerJob;
 use App\enums\MinecraftServerStatus;
 use App\enums\ExecutionSlotStatus;
@@ -12,6 +14,7 @@ use App\Models\MinecraftServer;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Event;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\TestCase;
@@ -23,6 +26,7 @@ class StopMinecraftServerActionTest extends TestCase
     public function test_execute_marks_server_stopping_dispatches_job_and_returns_null(): void
     {
         Queue::fake();
+        Event::fake([MinecraftConsoleSyncRequested::class, MinecraftServerStatusChanged::class]);
 
         $owner = User::factory()->create();
         [$minecraftServer, $executionSlot] = $this->createRunningServerWithSlot($owner, [
@@ -42,6 +46,8 @@ class StopMinecraftServerActionTest extends TestCase
         $this->assertNull($minecraftServer->last_error);
         $this->assertSame(ExecutionSlotStatus::Allocated, $executionSlot->status);
         $this->assertTrue($executionSlot->server->is($minecraftServer));
+        Event::assertDispatched(MinecraftServerStatusChanged::class, fn (MinecraftServerStatusChanged $event) => $event->server->is($minecraftServer));
+        Event::assertDispatched(MinecraftConsoleSyncRequested::class, fn (MinecraftConsoleSyncRequested $event) => $event->serverId === $minecraftServer->id);
 
         Queue::assertPushed(StopMinecraftServerJob::class, function (StopMinecraftServerJob $job) use ($minecraftServer, $executionSlot) {
             return $job->serverId === $minecraftServer->id

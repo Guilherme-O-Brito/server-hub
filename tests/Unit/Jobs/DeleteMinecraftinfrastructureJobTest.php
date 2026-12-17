@@ -4,6 +4,8 @@ namespace Tests\Unit\Jobs;
 
 use App\Jobs\DeleteMinecraftinfrastructureJob;
 use App\Events\MinecraftServerDeleted;
+use App\Events\MinecraftConsoleSyncRequested;
+use App\Events\MinecraftServerStatusChanged;
 use App\Events\MinecraftServerUpdated;
 use App\enums\MinecraftServerStatus;
 use App\enums\ExecutionSlotStatus;
@@ -27,7 +29,7 @@ class DeleteMinecraftinfrastructureJobTest extends TestCase
         $admin = User::factory()->create();
         $minecraftServer->admins()->attach($admin);
         $executionSlot = ExecutionSlot::factory()->occupied($minecraftServer)->create();
-        Event::fake([MinecraftServerDeleted::class, MinecraftServerUpdated::class]);
+        Event::fake([MinecraftServerDeleted::class, MinecraftServerUpdated::class, MinecraftServerStatusChanged::class, MinecraftConsoleSyncRequested::class]);
 
         $service = $this->createMock(ProvisioningService::class);
         $service->expects($this->once())
@@ -55,11 +57,14 @@ class DeleteMinecraftinfrastructureJobTest extends TestCase
                 && $userIds === $expectedUserIds;
         });
         Event::assertDispatchedTimes(MinecraftServerDeleted::class, 1);
+        Event::assertDispatched(MinecraftConsoleSyncRequested::class, fn (MinecraftConsoleSyncRequested $event) => $event->serverId === $minecraftServer->id);
         Event::assertNotDispatched(MinecraftServerUpdated::class);
     }
 
     public function test_handle_deletes_current_server_when_it_has_no_slot(): void
     {
+        Event::fake([MinecraftConsoleSyncRequested::class]);
+
         $minecraftServer = $this->createMinecraftServer();
 
         $service = $this->createMock(ProvisioningService::class);
@@ -71,11 +76,12 @@ class DeleteMinecraftinfrastructureJobTest extends TestCase
         ))->handle($service);
 
         $this->assertDatabaseMissing('minecraft_servers', ['id' => $minecraftServer->id]);
+        Event::assertDispatched(MinecraftConsoleSyncRequested::class, fn (MinecraftConsoleSyncRequested $event) => $event->serverId === $minecraftServer->id);
     }
 
     public function test_handle_ignores_job_with_stale_operation_id_without_calling_service_or_releasing_slot(): void
     {
-        Event::fake([MinecraftServerUpdated::class, \App\Events\MinecraftServerStatusChanged::class]);
+        Event::fake([MinecraftServerUpdated::class, MinecraftServerStatusChanged::class, MinecraftConsoleSyncRequested::class]);
 
         $minecraftServer = $this->createMinecraftServer(['operation_id' => $this->operationId(9)]);
         $executionSlot = ExecutionSlot::factory()->occupied($minecraftServer)->create();
@@ -148,7 +154,7 @@ class DeleteMinecraftinfrastructureJobTest extends TestCase
 
     public function test_failed_marks_current_deletion_as_delete_failed_and_records_error(): void
     {
-        Event::fake([MinecraftServerUpdated::class, \App\Events\MinecraftServerStatusChanged::class]);
+        Event::fake([MinecraftServerUpdated::class, MinecraftServerStatusChanged::class, MinecraftConsoleSyncRequested::class]);
 
         $minecraftServer = $this->createMinecraftServer();
         $executionSlot = ExecutionSlot::factory()->occupied($minecraftServer)->create();
@@ -169,6 +175,7 @@ class DeleteMinecraftinfrastructureJobTest extends TestCase
                 && $event->server->status === MinecraftServerStatus::DeleteFailed
                 && $event->server->last_error === 'Delete failed';
         });
+        Event::assertDispatched(MinecraftConsoleSyncRequested::class, fn (MinecraftConsoleSyncRequested $event) => $event->serverId === $minecraftServer->id);
     }
 
     public function test_failed_ignores_stale_job(): void

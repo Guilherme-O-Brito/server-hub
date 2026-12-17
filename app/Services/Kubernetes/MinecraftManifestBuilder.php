@@ -3,10 +3,15 @@
 namespace App\Services\Kubernetes;
 
 use App\Models\MinecraftServer;
+use Illuminate\Support\Collection;
 
 class MinecraftManifestBuilder
 {
-    
+    private function formatNicknames(Collection $nicknames, bool $onlineMode): string
+    {
+        return $nicknames->map(fn ($nickname) => $onlineMode ? $nickname : $nickname.':offline')->implode(',');
+    }
+
     private function labels(MinecraftServer $minecraftServer): array
     {
         return [
@@ -43,6 +48,23 @@ class MinecraftManifestBuilder
         ];
     }
 
+    public function rconSecret(MinecraftServer $minecraftServer, string $password): array
+    {
+        return [
+            'apiVersion' => 'v1',
+            'kind' => 'Secret',
+            'metadata' => [
+                'name' => $minecraftServer->getRconSecretName(),
+                'namespace' => 'games',
+                'labels' => $this->labels($minecraftServer)
+            ],
+            'type' => 'Opaque',
+            'stringData' => [
+                'password' => $password
+            ]
+        ];
+    }
+
     public function service(MinecraftServer $minecraftServer): array
     {
         return [
@@ -61,10 +83,17 @@ class MinecraftManifestBuilder
             ],
             'spec' => [
                 'type' => 'ClusterIP',
+                'publishNotReadyAddresses' => true,
                 'selector' => [
                     'app' => $minecraftServer->getDeployName(),
                 ],
                 'ports' => [
+                    [
+                        'name' => 'query',
+                        'protocol' => 'UDP',
+                        'port' => 25565,
+                        'targetPort' => 25565
+                    ],
                     [   
                         'name' => 'rcon',
                         'protocol' => 'TCP',
@@ -95,6 +124,8 @@ class MinecraftManifestBuilder
             'data' => [
                 'EULA' => 'TRUE',
                 'MEMORY' => '4096M',
+                'TYPE' => 'FABRIC',
+                'MODRINTH_PROJECTS' => 'skinsrestorer, fabric-api, lithium, ferrite-core, c2me-fabric:alpha, scalablelux:alpha',
                 'VERSION' => "{$minecraftServer->version->version}",
                 'MAX_PLAYERS' => '10',
                 'MOTD' => "$minecraftServer->motd",
@@ -106,22 +137,28 @@ class MinecraftManifestBuilder
                 'SIMULATION_DISTANCE' => '12',
                 'VIEW_DISTANCE' => '32',
                 'ENABLE_WHITELIST' => 'true',
-                'WHITELIST' => $minecraftServer->whitelist()->pluck('nickname')->implode(','),
-                'OPS' => $minecraftServer->operators()->pluck('nickname')->implode(','),
+                'OVERRIDE_WHITELIST' => 'true',
+                'EXISTING_WHITELIST_FILE' => 'SYNCHRONIZE',
+                'WHITELIST' => $this->formatNicknames($minecraftServer->whitelist()->pluck('nickname'), $minecraftServer->online_mode),
+                'OPS' => $this->formatNicknames($minecraftServer->operators()->pluck('nickname'), $minecraftServer->online_mode),
+                'EXISTING_OPS_FILE' => 'SYNCHRONIZE',
                 'PREVENT_PROXY_CONNECTIONS' => 'false',
                 'PLAYER_IDLE_TIMEOUT' => '5',
                 'ALLOW_FLIGHT' => $minecraftServer->allow_flight ? 'true' : 'false',
                 'ANNOUNCE_PLAYER_ACHIEVEMENTS' => 'true',
                 'SERVER_NAME' => "$minecraftServer->server_name",
                 'SEED' => "$minecraftServer->seed",
+                'ENABLE_QUERY' => 'true',
+                'QUERY_PORT' => '25565',
                 'ENABLE_RCON' => 'true',
                 'RCON_PORT' => '25575',
                 'WEBSOCKET_CONSOLE' => 'true',
                 'WEBSOCKET_ADDRESS' => '0.0.0.0:25576',
                 'WEBSOCKET_LOG_BUFFER_SIZE' => '200',
-                //'WEBSOCKET_ALLOWED_ORIGINS' => 'http://server-hub.internal',
                 'WEBSOCKET_DISABLE_ORIGIN_CHECK' => 'true',
                 'WEBSOCKET_DISABLE_AUTHENTICATION' => 'false',
+                'ONLINE_MODE' => $minecraftServer->online_mode ? 'true' : 'false',
+                'SPAWN_PROTECTION' => '0',
             ]
         ];
     }
@@ -170,14 +207,42 @@ class MinecraftManifestBuilder
 
                                 'image' => 'itzg/minecraft-server:latest',
 
+                                'readinessProbe' => [
+                                    'exec' => [
+                                        'command' => [
+                                            'mc-health'
+                                        ]
+                                    ],
+                                    'periodSeconds' => 5,
+                                    'timeoutSeconds' => 4,
+                                    'failureThreshold' => 3,
+                                ],
+
                                 'tty' => true,
 
                                 'stdin' => true,
 
                                 'ports' => [
                                     [
+                                        'name' => 'minecraft',
                                         'containerPort' => 25565,
+                                        'protocol' => 'TCP'
                                     ],
+                                    [
+                                        'name' => 'query',
+                                        'containerPort' => 25565,
+                                        'protocol' => 'UDP'
+                                    ],
+                                    [   
+                                        'name' => 'rcon',
+                                        'protocol' => 'TCP',
+                                        'containerPort' => 25575
+                                    ],
+                                    [   
+                                        'name' => 'socket',
+                                        'protocol' => 'TCP',
+                                        'containerPort' => 25576
+                                    ]
                                 ],
 
                                 'envFrom' => [
@@ -190,13 +255,8 @@ class MinecraftManifestBuilder
 
                                 'env' => [
                                     [
-                                        'name' => 'RCON_PASSWORD',
-                                        'valueFrom' => [
-                                            'secretKeyRef' => [
-                                                'name' => "minecraft-secret",
-                                                'key' => 'password',
-                                            ],
-                                        ],
+                                        'name' => 'RCON_PASSWORD_FILE',
+                                        'value' => '/run/secrets/rcon/password'
                                     ],
                                 ],
 
@@ -208,6 +268,11 @@ class MinecraftManifestBuilder
                                     [
                                         'name' => 'tmp',
                                         'mountPath' => '/tmp',
+                                    ],
+                                    [
+                                        'name' => 'rcon-secret',
+                                        'mountPath' => '/run/secrets/rcon',
+                                        'readOnly' => true
                                     ],
                                 ],
 
@@ -246,6 +311,13 @@ class MinecraftManifestBuilder
                                 'name' => 'tmp',
 
                                 'emptyDir' => new \stdClass(),
+                            ],
+
+                            [
+                                'name' => 'rcon-secret',
+                                'secret' => [
+                                    'secretName' => $minecraftServer->getRconSecretName()
+                                ]
                             ],
                         ],
                     ],

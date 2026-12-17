@@ -1,7 +1,13 @@
 <?php
 
 return [
-    'password' => env('MINECRAFT_RCON_PASSWORD'),
     'rcon_port' => 25575,
-    'console_port' => 25576
+    'console_port' => 25576,
+    'connect_timeout' => 5,
+    'history_timeout' => 5,
+    'reconnect_max_delay' => 30,
+    'reconnect_initial_delay' => 2,
+    'redis_channel' => 'minecraft-console:control',
+    'redis_reconnect_delay' => 5,
+    'reconciliation_interval' => 300,
 ];

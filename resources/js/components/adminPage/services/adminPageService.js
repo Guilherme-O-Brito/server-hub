@@ -42,6 +42,7 @@ const normalizeExecutionSlot = (slot) => {
         ? {
             id: Number(slot.server.id),
             name: slot.server.server_name ?? slot.server.name,
+            startedAt: slot.server.started_at ?? null,
             game,
             owner: slot.server.owner?.name ?? 'Não informado',
         }
@@ -124,6 +125,23 @@ export const fetchExecutionSlots = async () => {
         ? response.data.map(normalizeExecutionSlot)
         : [];
 };
+
+export const fetchMinecraftServerErrors = async () => {
+    const response = await axios.get(route('index.minecraftServer.errors.admin'));
+
+    return Array.isArray(response.data)
+        ? response.data.map((server) => ({
+            id: Number(server.id),
+            name: server.server_name,
+            owner: server.owner ?? 'Não informado',
+            error: server.last_error,
+        }))
+        : [];
+};
+
+export const recoverMinecraftServer = (serverId) => axios.post(
+    route('recover.minecraftServer.admin', { minecraftServer: serverId }),
+);
 
 export const createExecutionSlot = () => axios.post(
     route('create_one.execution_slot'),

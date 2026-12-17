@@ -1,0 +1,48 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: minecraft-provisioner
+  namespace: games
+
+rules:
+  - apiGroups: [""]
+    resources:
+      - configmaps
+      - services
+    verbs:
+      - create
+      - get
+      - update
+      - delete
+  - apiGroups: [""]
+    resources:
+      - persistentvolumeclaims
+    verbs:
+      - create
+      - get
+      - delete
+  - apiGroups: [""]
+    resources:
+      - secrets
+    verbs:
+      - create
+      - get
+      - delete
+  - apiGroups: [""]
+    resources:
+      - pods
+    verbs:
+      - list
+  - apiGroups: ["apps"]
+    resources:
+      - replicasets
+    verbs:
+      - list
+  - apiGroups: ["apps"]
+    resources:
+      - deployments
+    verbs:
+      - create
+      - get
+      - update
+      - delete

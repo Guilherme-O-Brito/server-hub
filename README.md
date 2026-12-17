@@ -1,5 +1,5 @@
 [![Laravel-Tests](https://github.com/Guilherme-O-Brito/server-hub/actions/workflows/laravel.yml/badge.svg)](https://github.com/Guilherme-O-Brito/server-hub/actions/workflows/laravel.yml) [![Build and push image](https://github.com/Guilherme-O-Brito/server-hub/actions/workflows/build-and-push-image.yml/badge.svg)](https://github.com/Guilherme-O-Brito/server-hub/actions/workflows/build-and-push-image.yml)
-# 🇧🇷 Server-Hub 0.0.1
+# 🇧🇷 Server-Hub 1.0.0
 
 O **Server-Hub** é uma plataforma criada para abstrair a complexidade da auto-hospedagem de servidores de jogos, permitindo que usuários comuns, mesmo sem conhecimento técnico sobre containers, Kubernetes ou administração de servidores, possam criar e gerenciar seus próprios servidores por meio de uma interface simples e amigável.
 
@@ -21,10 +21,8 @@ Com o Server-Hub, o servidor deixa de depender de quem tradicionalmente seria *"
 * [Por que usar o Server-Hub?](#por-que-usar-o-server-hub)
 * [Guia de instalação e primeiros passos](#guia-de-instalação-e-primeiros-passos)
 * [Avisos e recomendações de segurança](#avisos-e-recomendações-de-segurança)
-* [Versionamento](#versionamento)
-* [Arquitetura e tecnologias](#arquitetura-e-tecnologias)
+* [Release notes — 1.0.0](#release-notes--100)
 * [Jogos suportados](#jogos-suportados)
-* [Licença](#licença)
 
 ---
 
@@ -71,24 +69,15 @@ Assim, o Server-Hub busca combinar:
 
 Antes de instalar o Server-Hub, você precisará de:
 
-* Um servidor Linux com **Kubernetes (K8s)** ou **K3s** configurado.
+* Um servidor Linux com **Kubernetes (K3s)** configurado.
 * `kubectl` configurado e com acesso ao cluster.
 * Um domínio que será utilizado para acessar a aplicação.
-* Uma forma de expor a aplicação para a internet, caso deseje acesso externo.
+* Uma forma de expor a aplicação para a internet.
 * Armazenamento disponível no cluster para os PersistentVolumeClaims utilizados pela plataforma.
 
-O Server-Hub pode ser executado tanto em **Kubernetes** quanto em **K3s**.
-
-Para instalações menores, servidores domésticos ou máquinas que não fazem parte de um cluster maior, o **K3s é recomendado**, pois é mais leve, simples de instalar e suficiente para executar o Server-Hub.
-
-O Kubernetes tradicional pode fazer mais sentido caso você:
-
-* Já possua uma infraestrutura Kubernetes funcionando.
-* Pretenda integrar o Server-Hub a um cluster existente.
-* Esteja utilizando uma infraestrutura maior ou superdimensionada.
-
-> [!TIP]
-> Para a maioria das instalações domésticas e pequenos servidores, utilize **K3s**.
+> [!WARNING]
+> O Server-Hub pode ser executado tanto em **K8s** quanto em **K3s** porem existem recursos pre-instalados no **K3s** usados nesta aplicação, portanto neste caso de uso cabe ao usuario adaptar o cluster e criar os recursos necessarios e inclusive verificar se as **Network Policies** estão corretas para o seu tipo de cluster.
+> Para maior facilidade de instação e configuração use **K3s**.
 
 ---
 
@@ -101,7 +90,7 @@ A imagem oficial fica disponível no **GitHub Container Registry (GHCR)** e ser�
 O primeiro passo é acessar a versão desejada na página de **Releases** do projeto e baixar o artifact:
 
 ```text
-k3s-declaratives
+k3s-declaratives-<versão>.tar.gz
 ```
 
 Esse pacote contém uma estrutura de declarativos Kubernetes praticamente pronta para utilização.
@@ -110,23 +99,31 @@ A estrutura será semelhante a:
 
 ```text
 k8s/
+├── _namespaces/
+├── games/
 ├── infrastructure/
 ├── platform/
-│   ├── laravel/
-│   ├── mariadb/
-│   └── ...
-└── ...
+│   ├── configMaps/
+│   ├── deployments/
+│   ├── pvc/
+│   ├── rbac/
+│   └── services/
+├── secrets/
+└── security/
 ```
 
 Você pode criar seus próprios declarativos Kubernetes caso prefira. Entretanto, existem configurações específicas necessárias para o funcionamento correto do Server-Hub, portanto é recomendado utilizar os declarativos fornecidos como base ou pelo menos consultá-los antes de criar os seus próprios.
 
-Nos arquivos fornecidos, valores que precisam ser alterados estarão normalmente indicados entre:
+Nos arquivos fornecidos, valores que precisam ser alterados estarão indicados entre:
 
 ```text
 < >
 ```
 
 Esses valores devem ser substituídos pelas configurações do seu ambiente.
+
+> [!TIP]
+> Vale lembrar que na instação padrão o `cloudflared` é usado para expor a aplicação na web mas esse metodo não é obrigatorio, apenas é necessario que use algum tunnel e configure as **net-policies** para aceitar seu novo *"proxy"*
 
 ---
 
@@ -137,7 +134,7 @@ Esses valores devem ser substituídos pelas configurações do seu ambiente.
 Abra:
 
 ```text
-k8s/platform/mariadb/mariadb.yaml
+k8s/secrets/mariadb_secrets.yaml
 ```
 
 Localize:
@@ -159,31 +156,12 @@ Exemplo:
 
 Essa senha deverá ser utilizada novamente posteriormente na configuração do Laravel.
 
-##### Utilizando outro banco de dados
-
-Caso você já possua uma instância MariaDB ou outro banco SQL compatível com Laravel, não é necessário utilizar o MariaDB fornecido.
-
-Nesse caso, você pode remover:
-
-```text
-k8s/platform/mariadb/
-```
-
-Você deverá, entretanto, criar manualmente:
-
-* O banco de dados do Server-Hub.
-* Um usuário para o Laravel.
-* Uma senha para esse usuário.
-* As permissões necessárias para esse usuário acessar o banco.
-
-Depois será necessário informar esses dados nas variáveis de ambiente do Laravel.
-
 #### 3.2. Service de acesso ao MariaDB pelo host
 
-Dentro da pasta do MariaDB também existe:
+Os declarativos também incluem:
 
 ```text
-k8s/platform/mariadb/mariadb_host_access.yaml
+k8s/platform/services/mariadb_host_access.yaml
 ```
 
 Esse arquivo cria um Service que facilita o acesso ao banco a partir do host.
@@ -199,14 +177,14 @@ Entretanto, expor o banco desnecessariamente aumenta a superfície de ataque da 
 > [!WARNING]
 > Caso você não precise acessar diretamente o MariaDB pelo host, **remova o arquivo `mariadb_host_access.yaml` antes da instalação**.
 >
-> Se decidir utilizá-lo, é sua responsabilidade garantir que o banco e a rede estejam configurados de maneira segura.
+> Se decidir utilizá-lo, revise também a NetworkPolicy do MariaDB em `k8s/security/network policies/net-policy-mariadb.yaml` e garanta que o banco e a rede estejam configurados de maneira segura.
 
 #### 3.3. Configurar a ACL do Redis
 
 Abra:
 
 ```text
-k8s/platform/redis/redis_acl_secret.yaml
+k8s/secrets/redis_acl_secret.yaml
 ```
 
 Localize a linha:
@@ -239,7 +217,7 @@ Essa mesma senha deverá ser utilizada novamente na configuração dos Secrets d
 Abra:
 
 ```text
-k8s/platform/laravel/secrets.yaml
+k8s/secrets/laravel-secrets.yaml
 ```
 
 Os três valores presentes nesse arquivo devem ser configurados obrigatoriamente.
@@ -253,8 +231,6 @@ DB_PASSWORD
 ```
 
 deve ser exatamente a mesma senha configurada anteriormente no MariaDB.
-
-Caso você esteja utilizando um banco externo, utilize a senha do usuário criado para o Laravel.
 
 ##### `REDIS_PASSWORD`
 
@@ -302,6 +278,8 @@ Copie o valor completo e utilize como valor de:
 APP_KEY
 ```
 
+Substitua o valor inteiro existente no Secret, incluindo o prefixo `base64:` que já aparece no arquivo, para não duplicá-lo.
+
 > [!WARNING]
 > Não reutilize uma `APP_KEY` de outra instalação e não utilize os valores de exemplo da documentação.
 
@@ -310,7 +288,7 @@ APP_KEY
 Abra:
 
 ```text
-k8s/platform/laravel/laravel_ingress.yaml
+k8s/platform/services/laravel_ingress.yaml
 ```
 
 Nesse arquivo existe o campo:
@@ -344,23 +322,12 @@ O Cloudflare Tunnel é também a configuração utilizada como exemplo pelos dec
 Abra:
 
 ```text
-k8s/platform/laravel/laravel_env.yaml
+k8s/platform/configMaps/laravel_env.yaml
 ```
 
 Esse arquivo contém a maior parte das variáveis de ambiente da aplicação.
 
 Caso esteja utilizando o MariaDB fornecido pelos declarativos e tenha alterado somente a senha conforme instruído anteriormente, as configurações de banco existentes podem ser mantidas.
-
-Caso esteja utilizando:
-
-* Outro banco de dados.
-* Outro nome de banco.
-* Outro usuário.
-* Outro hostname.
-
-configure as respectivas variáveis de banco nesse arquivo.
-
-O valor mais importante a ser alterado nessa etapa é:
 
 ```env
 APP_URL=https://<your.domain>
@@ -385,6 +352,35 @@ APP_URL=https://serverhub.seudominio.com
 >
 > O Server-Hub foi pensado para ser disponibilizado através de HTTPS, e utilizar HTTP publicamente não é recomendado.
 
+#### 3.7. Configurar o Reverb
+
+O **Laravel Reverb** permite que a interface receba atualizações em tempo real, como mudanças de status dos servidores e slots.
+
+Abra o Secret:
+
+```text
+k8s/secrets/reverb-secrects.yaml
+```
+
+Configure os três valores para esta instalação:
+
+* **`REVERB_APP_ID`**: identifica a aplicação no Reverb e é usado no endereço das requisições internas. Use um identificador único e **seguro para uso em URL**, composto por letras e números.
+* **`REVERB_APP_KEY`**: identifica a aplicação nas conexões WebSocket do navegador. Ela aparece no endereço da conexão e deve ser **segura para uso em URL**; use letras e números.
+* **`REVERB_APP_SECRET`**: autentica as mensagens enviadas pelo Laravel ao Reverb. É uma credencial privada e deve ser forte e diferente da chave pública.
+
+Uma forma de gerar cada valor é executar o comando abaixo separadamente três vezes:
+
+```bash
+openssl rand -hex 32
+```
+
+Copie um resultado diferente para cada variável. O formato hexadecimal usa apenas caracteres seguros para URL.
+
+> [!WARNING]
+> A `REVERB_APP_KEY` é enviada ao navegador e não deve ser tratada como segredo. Mantenha a `REVERB_APP_SECRET` privada e não publique o Secret configurado.
+
+O Ingress fornecido encaminha o caminho `/app` ao Reverb. Se alterar o Ingress ou a forma de exposição, mantenha esse caminho acessível pelo domínio configurado.
+
 ---
 
 ### 4. Preparar o Kubernetes / K3s
@@ -396,7 +392,7 @@ Esta etapa é necessária somente caso você esteja utilizando **Cloudflare Tunn
 Abra:
 
 ```text
-k8s/infrastructure/cloudflared_secret.yaml
+k8s/secrets/cloudflared_secret.yaml
 ```
 
 Localize:
@@ -465,7 +461,7 @@ http://traefik.kube-system.svc.cluster.local:80
 Depois de revisar todos os valores indicados por `< >`, entre no diretório que contém a pasta `k8s` e execute:
 
 ```bash
-kubectl apply -R -f k8s/
+kubectl apply -Rf k8s/
 ```
 
 O Kubernetes/K3s começará a criar os recursos necessários, incluindo os Deployments, Services, ConfigMaps, Secrets, PersistentVolumeClaims e demais componentes da plataforma.
@@ -552,7 +548,7 @@ No Tinker, crie o usuário:
 $user = User::create([
     'name' => 'Admin',
     'email' => 'admin@serverhub.com',
-    'password' => 'sua senha de admin',
+    'password' => '<sua senha de admin>',
     'is_admin' => true
 ]);
 ```
@@ -590,7 +586,7 @@ e faça login utilizando o usuário administrador criado.
 No primeiro acesso, as principais tarefas do administrador são:
 
 1. Criar os usuários que poderão utilizar a plataforma.
-2. Configurar as versões de Minecraft disponíveis, quando necessário.
+2. Configurar as versões de Minecraft disponíveis.
 3. Criar pelo menos um **Execution Slot** através do painel administrativo.
 
 Cada Execution Slot representa a capacidade de manter **um servidor de jogo em execução simultaneamente**.
@@ -803,9 +799,9 @@ Esta foi uma delas.
 
 ### Kubernetes
 
-* O uso de **Kubernetes ou K3s é recomendado**, pois esta é a arquitetura que será regularmente validada e testada antes das atualizações do projeto.
+* O uso de **K3s é recomendado**, pois esta é a arquitetura que será regularmente validada e testada antes das atualizações do projeto.
 
-* Essa arquitetura não é obrigatória. A imagem Docker publicada pode ser utilizada para montar outro ambiente, porém instalações fora do Kubernetes **não são necessariamente testadas ou documentadas pelo projeto**.
+* O projeto depende da API do Kubernetes. Para usar outro cluster Kubernetes, adapte os recursos e as NetworkPolicies dos declarativos fornecidos.
 
 * Mantenha o cluster atualizado, aplique o princípio do menor privilégio às permissões RBAC e exponha somente os recursos e portas realmente necessários.
 
@@ -839,153 +835,27 @@ Esta foi uma delas.
 >
 > Nenhum sistema conectado à internet é completamente impenetrável. O uso de HTTPS, túnel, WAF, firewall e Kubernetes reduz riscos, mas não elimina a necessidade de uma configuração segura por parte do administrador.
 >
-> Para uma configuração equilibrada, recomenda-se executar o Server-Hub em **Kubernetes ou K3s**, manter a aplicação web atrás de um túnel HTTPS, utilizar um WAF e expor o Minecraft somente quando os riscos dessa exposição forem aceitáveis.
+> Para uma configuração equilibrada, recomenda-se executar o Server-Hub em **Kubernetes K3s**, manter a aplicação web atrás de um túnel HTTPS, utilizar um WAF e expor o Minecraft somente quando os riscos dessa exposição forem aceitáveis.
 >
 > Se a prioridade for reduzir ao máximo a exposição pública, utilize uma **VPN ou túnel peer-to-peer também para o tráfego Minecraft**.
 >
-> A imagem Docker pode ser executada fora do Kubernetes, porém esse modo de instalação não é o caminho principal documentado ou regularmente testado pelo projeto.
+> A aplicação depende da API do Kubernetes para gerenciar os recursos dos servidores de jogos.
 
 
 ---
 
-## Versionamento
+## Release notes — 1.0.0
 
-O Server-Hub utiliza um esquema próprio de versionamento no formato:
+* **Minecraft:** ciclo de vida implementado, com criação, configuração, inicialização, parada e exclusão de servidores. Cada servidor iniciado utiliza um Execution Slot disponível.
+* **Acesso ao jogo:** whitelist obrigatória, sem opção de desativá-la pela plataforma, e gerenciamento de operators. O proprietário pode permitir jogadores sem conta oficial com o servidor parado.
+* **Permissões:** o proprietário gerencia configurações, operators, console e administradores do servidor. Administradores do servidor podem visualizá-lo, iniciá-lo, pará-lo e gerenciar sua whitelist.
+* **Administração da plataforma:** gerenciamento de usuários, versões de Minecraft e Execution Slots; consulta de erros e recuperação de servidores. O administrador da plataforma também pode parar servidores.
+* **Interface:** status, jogadores e console com atualizações em tempo real, além do tempo de execução dos servidores.
 
-```text
-X.Y.Z
-```
+Para criar servidores Minecraft, o administrador da plataforma deve cadastrar e habilitar **pelo menos uma versão de Minecraft** no painel administrativo.
 
-Apesar de visualmente se parecer com o versionamento semântico tradicional, os três números possuem significados específicos dentro do projeto.
-
-### Compatibilidade com jogos — `X`
-
-O primeiro número **não representa uma versão principal ou grandes mudanças na plataforma**. Ele indica a expansão da compatibilidade do Server-Hub com novos jogos.
-
-O projeto começa com:
-
-```text
-0.Y.Z
-```
-
-O índice `0` indica que, atualmente, existe apenas um jogo compatível com a plataforma: **Minecraft**.
-
-Sempre que a compatibilidade com um novo jogo for adicionada, independentemente de qual jogo seja, esse número será incrementado.
-
-Por exemplo:
-
-```text
-0.1.0 → Minecraft
-1.1.0 → Minecraft + um novo jogo
-2.1.0 → Minecraft + dois novos jogos
-```
-
-O primeiro número funciona de maneira **independente dos outros dois números da versão**.
-
-Isso significa que adicionar suporte a um novo jogo não reinicia a progressão das versões de funcionalidades e correções.
-
-Por exemplo:
-
-```text
-0.4.7
-```
-
-poderia passar para:
-
-```text
-1.4.7
-```
-
-caso fosse adicionada compatibilidade com um novo jogo.
-
-Da mesma forma, a evolução dos outros dois números não depende do número de jogos suportados.
-
-### Mudanças maiores e funcionalidades — `Y`
-
-O segundo número segue uma lógica mais convencional e representa **mudanças maiores na plataforma**, novas funcionalidades importantes ou expansões significativas das funcionalidades existentes.
-
-Durante o desenvolvimento inicial, o Server-Hub permanece em:
-
-```text
-0.0.Z
-```
-
-A primeira release pública planejada será:
-
-```text
-0.1.0
-```
-
-Essa primeira release ainda será considerada uma versão inicial do projeto e não necessariamente representa uma plataforma completamente estável ou finalizada.
-
-Quando o Server-Hub atingir o conjunto de funcionalidades e o nível de estabilidade considerados mínimos para uma versão estável, esse número continuará evoluindo de acordo com as mudanças relevantes feitas no projeto.
-
-### Correções e mudanças menores — `Z`
-
-O último número representa mudanças menores, como:
-
-* correções de bugs;
-* pequenos ajustes de comportamento;
-* melhorias menores de interface;
-* ajustes internos;
-* pequenas mudanças de configuração;
-* outros fixes que não justificam uma nova versão de funcionalidades.
-
-Por exemplo:
-
-```text
-0.1.0
-0.1.1
-0.1.2
-0.1.3
-```
-
-### Exemplo atual
-
-Uma versão como:
-
-```text
-0.0.1
-```
-
-significa:
-
-* `0` — o Server-Hub possui atualmente compatibilidade apenas com servidores de Minecraft;
-* `0` — o projeto ainda está na fase inicial, anterior à primeira release;
-* `1` — primeira revisão ou conjunto de pequenas alterações dessa fase.
-
-O ponto mais importante é que o primeiro número possui uma função diferente dos outros dois.
-
-Por exemplo, se o projeto estiver na versão:
-
-```text
-0.3.5
-```
-
-e um novo jogo for adicionado, a versão poderá passar para:
-
-```text
-1.3.5
-```
-
-sem que `3` ou `5` sejam reiniciados.
-
----
-
-## Arquitetura e tecnologias
-
-> O Server-Hub usa uma stack hibrida de Laravel e Vue.js com divisão clara de responsabilidades onde toda parte de permissões, login, gerenciamento e conexões com o resto a aplicação é feito apenas no back end com Laravel e o Vue é usado apenas em paginas mais complexas com muita dinamicidade como por exemplo paginas de admin e gerenciamento de servidores, paginas mais simples como login e home são feitas inteiramente com o blade do Laravel.
-
-### Aplicação
-
-* **Backend:**`Laravel`
-* **Frontend:**`Vue.js`
-* **Banco de dados:**`SQL`
-* **Cache / filas:**`Redis/SQL`
-
-### Infraestrutura
-
-* **Orquestração:**`Kubernetes`
+> [!WARNING]
+> Ao permitir jogadores sem conta oficial, o servidor deixa de autenticar os jogadores pela Mojang. Isso permite que alguém utilize o nickname de outra pessoa, inclusive um nickname presente na whitelist ou com permissões de operator. Use essa opção apenas compreendendo os riscos e proteja o acesso à rede do servidor.
 
 ---
 
@@ -995,7 +865,7 @@ O Server-Hub está sendo desenvolvido inicialmente com foco em **Minecraft**. Ou
 
 | Jogo              | Compatibilidade | Status                      |
 | ----------------- | --------------: | --------------------------- |
-| **Minecraft**     |         **60%** | 🚧 Em desenvolvimento       |
+| **Minecraft**     |         **90%** | 🚧 Em desenvolvimento       |
 | **Terraria**      |          **0%** | 🕒 Futuramente implementado |
 | **Assetto Corsa** |          **0%** | 🕒 Futuramente implementado |
 | **Palworld**      |          **0%** | 🕒 Futuramente implementado |

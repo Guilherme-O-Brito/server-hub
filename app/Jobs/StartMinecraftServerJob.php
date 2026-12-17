@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\enums\MinecraftServerStatus;
+use App\Events\MinecraftConsoleSyncRequested;
 use App\Models\ExecutionSlot;
 use App\Models\MinecraftServer;
 use App\Services\Kubernetes\ProvisioningService;
@@ -66,30 +67,16 @@ class StartMinecraftServerJob implements ShouldQueue, ShouldBeEncrypted
         [$server, $slot] = $context;
 
         $provisioningService->updateExecutionSlotService($slot);
-        $provisioningService->startMinecraftServer($server);
+        $deploymentGeneration = $provisioningService->startMinecraftServer($server);
+        MinecraftConsoleSyncRequested::dispatch($server->id);
 
-        DB::transaction(function () {
-            $server = MinecraftServer::query()->lockForUpdate()->find($this->serverId);
-
-            if (! $server) {
-                return;
-            }
-
-            if ($server->status !== MinecraftServerStatus::Starting || $server->operation_id !== $this->operationId) {
-                return;
-            }
-
-            $slot = ExecutionSlot::query()->lockForUpdate()->find($this->slotId);
-
-            if (! $slot || ! $slot->isAllocatedTo($server)) {
-                return;
-            }
-
-            $server->fill([
-                'last_error' => null
-            ]);
-            $server->updateStatus(MinecraftServerStatus::Running);
-        });
+        WaitForMinecraftServerStartJob::dispatch(
+            $this->serverId,
+            $this->slotId,
+            $this->operationId,
+            $deploymentGeneration,
+            now()->addSeconds(WaitForMinecraftServerStartJob::TIMEOUT_SECONDS)->timestamp
+        )->delay(now()->addSeconds(WaitForMinecraftServerStartJob::POLL_INTERVAL_SECONDS));
     }
 
     public function failed(\Throwable $exception): void
@@ -105,14 +92,10 @@ class StartMinecraftServerJob implements ShouldQueue, ShouldBeEncrypted
                 return;
             }
 
-            $slot = ExecutionSlot::query()->lockForUpdate()->find($this->slotId);
-
-            if ($slot) {
-                $slot->release($server);
-            }
-
             $server->last_error = $exception->getMessage();
             $server->updateStatus(MinecraftServerStatus::Failed);
+
+            MinecraftConsoleSyncRequested::dispatch($server->id);
         });
     }
 }

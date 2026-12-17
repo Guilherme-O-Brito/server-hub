@@ -3,6 +3,7 @@
 namespace App\Actions;
 
 use App\Actions\ExecutionSlot\AllocateExecutionSlotAction;
+use App\Events\MinecraftConsoleSyncRequested;
 use App\Exceptions\MinecraftServerStateException;
 use App\Jobs\StartMinecraftServerJob;
 use App\enums\MinecraftServerStatus;
@@ -37,6 +38,8 @@ class StartMinecraftServerAction
                 'last_error' => null
             ]);
             $server->updateStatus(MinecraftServerStatus::Starting);
+
+            MinecraftConsoleSyncRequested::dispatch($server->id);
 
             DB::afterCommit(function () use ($server, $slot, $operationId) {
                 StartMinecraftServerJob::dispatch($server->id, $slot->id, $operationId);

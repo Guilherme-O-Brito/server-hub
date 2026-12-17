@@ -22,7 +22,7 @@ spec:
         fsGroupChangePolicy: "OnRootMismatch"
       initContainers:
         - name: laravel-storage-init
-          image: ghcr.io/guilherme-o-brito/server-hub:latest
+          image: ghcr.io/guilherme-o-brito/server-hub:1.0.0
           command:
             - /bin/sh
             - -c 
@@ -48,7 +48,7 @@ spec:
             
       containers:
         - name: laravel
-          image: ghcr.io/guilherme-o-brito/server-hub:latest
+          image: ghcr.io/guilherme-o-brito/server-hub:1.0.0
           envFrom:
             - configMapRef:
                 name: laravel-env

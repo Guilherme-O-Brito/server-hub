@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\enums\MinecraftServerStatus;
+use App\Events\MinecraftConsoleSyncRequested;
 use App\Events\MinecraftServerDeleted;
 use App\Models\ExecutionSlot;
 use App\Models\MinecraftServer;
@@ -70,6 +71,7 @@ class DeleteMinecraftinfrastructureJob implements ShouldQueue, ShouldBeEncrypted
 
             $server->delete();
 
+            MinecraftConsoleSyncRequested::dispatch($serverId);
             MinecraftServerDeleted::dispatch($serverId, $userIds);
         });
     }
@@ -86,6 +88,8 @@ class DeleteMinecraftinfrastructureJob implements ShouldQueue, ShouldBeEncrypted
 
             $server->last_error = $exception->getMessage();
             $server->updateStatus(MinecraftServerStatus::DeleteFailed);
+
+            MinecraftConsoleSyncRequested::dispatch($server->id);
         });
     }
 }

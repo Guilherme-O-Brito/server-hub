@@ -2,7 +2,7 @@
 
 @section('content')
 <!-- banner -->
-<div style="background: url('{{ asset('imgs/banner/Banner.jpg') }}'); height: 597px;">
+<div style="background: url('{{ asset('imgs/banner/Banner.png') }}'); height: 597px;">
     <div class="container mx-auto"></div>
 </div>
 <!-- banner -->

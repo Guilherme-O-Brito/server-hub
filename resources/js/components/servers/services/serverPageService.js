@@ -21,6 +21,7 @@ const normalizeMinecraftServer = (server) => ({
     name: server.server_name,
     game: minecraftGame,
     status: server.status ?? 'stopped',
+    startedAt: server.started_at ?? null,
     access: server.access_role ?? 'owner',
     players: {
         online: server.players?.online ?? server.online_players ?? 0,

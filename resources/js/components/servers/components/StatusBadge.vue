@@ -47,6 +47,10 @@ const serverStatuses = {
         label: 'Reiniciando',
         classes: 'bg-amber-200 text-yellow-600',
     },
+    recovering: {
+        label: 'Recuperando',
+        classes: 'bg-amber-200 text-yellow-600',
+    },
     failed: {
         label: 'Com erro',
         classes: 'bg-red-200 text-red-600',

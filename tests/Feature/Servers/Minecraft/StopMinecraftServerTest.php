@@ -86,7 +86,7 @@ class StopMinecraftServerTest extends TestCase
         Queue::fake();
 
         $owner = User::factory()->create();
-        $otherUser = User::factory()->create();
+        $otherUser = User::factory()->create(['is_admin' => false]);
         [$minecraftServer, $executionSlot] = $this->createRunningServerWithSlot($owner);
 
         $response = $this->actingAs($otherUser)->post("/servers/minecraft/{$minecraftServer->id}/stop");
@@ -100,6 +100,41 @@ class StopMinecraftServerTest extends TestCase
         $this->assertSame(ExecutionSlotStatus::Allocated, $executionSlot->status);
         $this->assertTrue($executionSlot->server->is($minecraftServer));
         Queue::assertNothingPushed();
+    }
+
+    public function test_platform_admin_can_stop_a_server_without_being_owner_or_server_admin(): void
+    {
+        Queue::fake();
+
+        $owner = User::factory()->create();
+        $platformAdmin = User::factory()->create(['is_admin' => true]);
+        [$minecraftServer, $executionSlot] = $this->createRunningServerWithSlot($owner, [
+            'last_error' => 'previous error',
+            'operation_id' => $this->operationId(8),
+        ]);
+
+        $this->assertNotSame($platformAdmin->id, $minecraftServer->owner_id);
+        $this->assertFalse($minecraftServer->admins()->whereKey($platformAdmin->id)->exists());
+
+        $response = $this->actingAs($platformAdmin)->post("/servers/minecraft/{$minecraftServer->id}/stop");
+
+        $response->assertOk();
+        $response->assertJson(['message' => 'Minecraft server is stopping']);
+
+        $minecraftServer->refresh();
+        $executionSlot->refresh();
+
+        $this->assertSame(MinecraftServerStatus::Stopping, $minecraftServer->status);
+        $this->assertValidOperationId($minecraftServer->operation_id);
+        $this->assertNotSame($this->operationId(8), $minecraftServer->operation_id);
+        $this->assertNull($minecraftServer->last_error);
+        $this->assertSame(ExecutionSlotStatus::Allocated, $executionSlot->status);
+        $this->assertTrue($executionSlot->server->is($minecraftServer));
+        Queue::assertPushed(StopMinecraftServerJob::class, fn (StopMinecraftServerJob $job) =>
+            $job->serverId === $minecraftServer->id
+            && $job->slotId === $executionSlot->id
+            && $job->operationId === $minecraftServer->operation_id
+        );
     }
 
     #[DataProvider('invalidServerStatuses')]
