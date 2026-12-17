@@ -125,7 +125,7 @@ class MinecraftManifestBuilder
                 'EULA' => 'TRUE',
                 'MEMORY' => '4096M',
                 'TYPE' => 'FABRIC',
-                'MODRINTH_PROJECTS' => 'skinsrestorer',
+                'MODRINTH_PROJECTS' => 'skinsrestorer, fabric-api, lithium, ferrite-core, c2me-fabric, scalablelux',
                 'VERSION' => "{$minecraftServer->version->version}",
                 'MAX_PLAYERS' => '10',
                 'MOTD' => "$minecraftServer->motd",
