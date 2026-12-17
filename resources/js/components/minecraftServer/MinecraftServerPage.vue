@@ -2,8 +2,7 @@
     <main class="mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
         <div v-if="isLoading" class="space-y-6" aria-label="Carregando servidor">
             <div class="h-24 animate-pulse rounded-2xl bg-gray-200"></div>
-            <div class="grid grid-cols-1 gap-5 lg:grid-cols-3">
-                <div class="h-48 animate-pulse rounded-2xl bg-gray-200"></div>
+            <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
                 <div class="h-48 animate-pulse rounded-2xl bg-gray-200"></div>
                 <div class="h-48 animate-pulse rounded-2xl bg-gray-200"></div>
             </div>
@@ -52,9 +51,8 @@
                 <ConnectedUserCard :user="auth.user"/>
             </header>
 
-            <section class="grid grid-cols-1 gap-5 lg:grid-cols-3" aria-label="Resumo do servidor">
+            <section class="grid grid-cols-1 gap-5 lg:grid-cols-2" aria-label="Resumo do servidor">
                 <PlayersSummaryCard :players="server.status === 'running' ? playerCounts : null" />
-                <ResourcesSummaryCard :resources="server.resources" />
                 <ServerControlsCard
                     :status="server.status"
                     :busy="isControlBusy"
@@ -203,7 +201,6 @@ import AdminUserSearchModal from './components/AdminUserSearchModal.vue';
 import DeleteConfirmationModal from './components/DeleteConfirmationModal.vue';
 import NicknameModal from './components/NicknameModal.vue';
 import PlayersSummaryCard from './components/PlayersSummaryCard.vue';
-import ResourcesSummaryCard from './components/ResourcesSummaryCard.vue';
 import ServerConsole from './components/ServerConsole.vue';
 import ServerControlsCard from './components/ServerControlsCard.vue';
 import ServerHostnameCard from './components/ServerHostnameCard.vue';

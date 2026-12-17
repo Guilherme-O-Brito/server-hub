@@ -26,7 +26,6 @@ const normalizeServer = (server, current = {}) => {
         lastError: value('last_error', current.lastError),
         executionSlot: value('execution_slot', current.executionSlot),
         players: value('players', current.players),
-        resources: value('resources', value('metrics', current.resources)),
     };
 };
 
