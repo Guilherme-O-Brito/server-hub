@@ -40,8 +40,10 @@ class MinecraftOperatorController extends Controller
             ]
         ]);
 
-        if (! $verifyNickname->execute($validated['nickname'])) {
-            abort(404);
+        if ($minecraftServer->online_mode) {
+            if (! $verifyNickname->execute($validated['nickname'])) {
+                abort(404);
+            }
         }
 
         try {

@@ -40,9 +40,11 @@ class MinecraftWhitelistController extends Controller
                 Rule::unique('minecraft_whitelists', 'nickname')->where(fn ($query) => $query->where('minecraft_server_id', $minecraftServer->id)),
             ]
         ]);
-
-        if (! $verifyNickname->execute($validated['nickname'])) {
-            abort(404);    
+        // only checks the nickname if the server is only for legitimate minecraft accounts
+        if ($minecraftServer->online_mode){
+            if (! $verifyNickname->execute($validated['nickname'])) {
+                abort(404);    
+            }
         }
 
         try {
