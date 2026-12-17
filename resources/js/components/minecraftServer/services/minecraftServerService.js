@@ -23,6 +23,7 @@ const normalizeServer = (server, current = {}) => {
         onlineMode: value('online_mode', current.onlineMode ?? null),
         accessRole: value('access_role', current.accessRole),
         status: value('status', current.status),
+        startedAt: value('started_at', current.startedAt ?? null),
         lastError: value('last_error', current.lastError),
         executionSlot: value('execution_slot', current.executionSlot),
         players: value('players', current.players),

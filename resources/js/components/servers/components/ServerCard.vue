@@ -53,6 +53,8 @@
             </div>
         </div>
 
+        <ServerUptimeBadge v-if="server.status === 'running' && server.startedAt" class="mt-3 self-start" :started-at="server.startedAt" />
+
         <div class="mt-auto pt-6">
             <button
                 type="button"
@@ -82,6 +84,7 @@
 <script setup>
 import { computed } from 'vue';
 import StatusBadge from './StatusBadge.vue';
+import ServerUptimeBadge from './ServerUptimeBadge.vue';
 
 const props = defineProps({
     server: {

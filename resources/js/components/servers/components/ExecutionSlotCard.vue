@@ -33,6 +33,8 @@
             <span class="font-medium text-gray-700">{{ slot.server.owner }}</span>
         </p>
 
+        <ServerUptimeBadge v-if="slot.status === 'allocated' && slot.server?.startedAt" class="mt-3" :started-at="slot.server.startedAt" />
+
         <div
             v-else
             class="mt-6 h-20 rounded-xl border border-dashed border-gray-200 bg-gray-100"
@@ -43,6 +45,7 @@
 
 <script setup>
 import StatusBadge from './StatusBadge.vue';
+import ServerUptimeBadge from './ServerUptimeBadge.vue';
 
 defineProps({
     slot: {

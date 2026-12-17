@@ -42,6 +42,7 @@ const normalizeExecutionSlot = (slot) => {
         ? {
             id: Number(slot.server.id),
             name: slot.server.server_name ?? slot.server.name,
+            startedAt: slot.server.started_at ?? null,
             game,
             owner: slot.server.owner?.name ?? 'Não informado',
         }

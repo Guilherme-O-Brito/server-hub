@@ -38,6 +38,7 @@
                                 {{ server.name }}
                             </h1>
                             <StatusBadge :status="server.status ?? 'unknown'" />
+                            <ServerUptimeBadge v-if="server.status === 'running' && server.startedAt" :started-at="server.startedAt" />
                         </div>
                         <p class="mt-2 text-sm text-gray-500">
                             Minecraft
@@ -196,6 +197,7 @@ import {
 import { useRouter } from 'vue-router';
 import ConnectedUserCard from '../ConnectedUserCard.vue';
 import StatusBadge from '../servers/components/StatusBadge.vue';
+import ServerUptimeBadge from '../servers/components/ServerUptimeBadge.vue';
 import AccessListCard from './components/AccessListCard.vue';
 import AdminUserSearchModal from './components/AdminUserSearchModal.vue';
 import DeleteConfirmationModal from './components/DeleteConfirmationModal.vue';
