@@ -7,6 +7,7 @@ use App\Models\ExecutionSlot;
 use App\Models\MinecraftServer;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class GetExecutionSlotTest extends TestCase
@@ -59,13 +60,14 @@ class GetExecutionSlotTest extends TestCase
 		]);
 	}
 
-	public function test_authenticated_user_can_get_only_required_server_and_owner_attributes_for_occupied_slot()
+	#[DataProvider('startedAtValues')]
+	public function test_authenticated_user_can_get_only_required_server_and_owner_attributes_for_occupied_slot(?string $startedAt, ?string $expectedStartedAt): void
 	{
 		$user = User::factory()->create();
 		$owner = User::factory()->create(['name' => 'Server owner']);
 		$server = MinecraftServer::factory()
 			->for($owner, 'owner')
-			->create(['server_name' => 'Survival server']);
+			->create(['server_name' => 'Survival server', 'started_at' => $startedAt]);
 		$slot = ExecutionSlot::factory()->occupied($server)->create([
 			'slot_number' => 1,
 			'external_port' => 30000,
@@ -87,12 +89,21 @@ class GetExecutionSlotTest extends TestCase
 				'server_type' => $server->getMorphClass(),
 				'server' => [
 					'server_name' => 'Survival server',
+					'started_at' => $expectedStartedAt,
 					'owner' => [
 						'name' => 'Server owner',
 					],
 				],
 			],
 		]);
+	}
+
+	public static function startedAtValues(): array
+	{
+		return [
+			'started' => ['2026-12-17 12:34:56', '2026-12-17T12:34:56.000000Z'],
+			'not started' => [null, null],
+		];
 	}
 
 	public function test_authenticated_user_gets_empty_list_when_execution_slots_do_not_exist()
