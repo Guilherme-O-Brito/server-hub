@@ -5,6 +5,10 @@ metadata:
   namespace: kube-system
 spec:
   valuesContent: |-
+    valuesContent: |-
+      nodeSelector:
+        workload: app
+
     ports:
       web:
         forwardedHeaders:
