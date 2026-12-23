@@ -296,6 +296,11 @@ class MinecraftManifestBuilder
                                     ],
                                 ],
                             ],
+                            'resources' => [
+                                'requests' => [
+                                    'memory' => "5Gi"
+                                ]
+                            ]
                         ],
 
                         'volumes' => [

@@ -95,6 +95,19 @@ spec:
         )
       message: "Only the approved Minecraft image without custom commands is allowed."
 
+    # Reserva de memória fixa para o escalonamento do Minecraft.
+    - expression: >
+        variables.containers.all(c,
+          has(c.resources) &&
+          has(c.resources.requests) &&
+          c.resources.requests.size() == 1 &&
+          'memory' in c.resources.requests &&
+          quantity(c.resources.requests['memory']).compareTo(quantity('5Gi')) == 0 &&
+          (!has(c.resources.limits) ||
+            c.resources.limits.size() == 0)
+        )
+      message: "Minecraft containers must request exactly 5Gi of memory without resource limits."
+
     # Portas do jogo, Query, RCON e console WebSocket.
     - expression: >
         variables.containers.all(c,
