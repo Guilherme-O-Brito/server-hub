@@ -207,6 +207,12 @@ class MinecraftManifestBuilder
 
                                 'image' => 'itzg/minecraft-server:latest',
 
+                                'resources' => [
+                                    'requests' => [
+                                        'memory' => '5Gi',
+                                    ],
+                                ],
+
                                 'readinessProbe' => [
                                     'exec' => [
                                         'command' => [
@@ -296,11 +302,6 @@ class MinecraftManifestBuilder
                                     ],
                                 ],
                             ],
-                            'resources' => [
-                                'requests' => [
-                                    'memory' => "5Gi"
-                                ]
-                            ]
                         ],
 
                         'volumes' => [
