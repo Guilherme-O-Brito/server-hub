@@ -29,14 +29,14 @@ COPY . .
 
 RUN npm run build
 
-FROM dunglas/frankenphp:1.13.2-builder-php8.5.12-bookworm
+FROM dunglas/frankenphp:1.14.2-builder-php8.5.14-bookworm
 
 WORKDIR /app
 
 # php dependencies
 RUN install-php-extensions \
     pdo_mysql \
-    redis \
+    redis-6.4.0 \
     pcntl \
     bcmath \
     zip
